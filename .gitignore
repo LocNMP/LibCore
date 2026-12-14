@@ -1,0 +1,40 @@
+
+# Compiled files
+*.o
+*.obj
+*.exe
+*.out
+*.dll
+*.so
+*.a
+*.lib
+
+# Build directories
+build/
+bin/
+obj/
+Debug/
+Release/
+
+# IDE - Visual Studio Code
+.vscode/*
+!.vscode/extensions.json
+
+# IDE - Visual Studio
+.vs/
+*.suo
+*.user
+*.sln
+*.vcxproj
+*.vcxproj.user
+
+# CMake
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# OS files
+.DS_Store
+Thumbs.db
