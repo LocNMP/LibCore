@@ -1,0 +1,68 @@
+# Mỗi PR sửa file của ai sẽ tự động yêu cầu người đó review.
+# Dòng nằm SAU sẽ ghi đè dòng nằm trước nếu cùng khớp một file.
+#
+# TV1 = @Thinhgia0710
+# TV2 = @huynhtrongkhoi61-lgtm
+# TV3 = @tankynonolive-collab
+# TV4 = @LocNMP
+# TV5 = @vminh123123-web
+# TV6 = @duy011007
+
+# Trưởng nhóm (TV1): mặc định duyệt mọi file chưa có người phụ trách và các file dùng chung
+*                                       @Thinhgia0710
+/tests/test_main.cpp                    @Thinhgia0710
+/tests/TestFramework.h                  @Thinhgia0710
+/README.md                              @Thinhgia0710
+/.github/CODEOWNERS                     @Thinhgia0710
+
+# TV1 - Mượn trả, vòng đời & sở hữu
+/src/domain/borrowing/                  @Thinhgia0710
+/src/domain/Library.cpp                 @Thinhgia0710
+/src/domain/Library.h                   @Thinhgia0710 @duy011007
+/src/domain/common/OperationResult.h    @Thinhgia0710
+/tests/test_library_core.cpp            @Thinhgia0710
+/tests/lifetime_log_demo.cpp            @Thinhgia0710
+
+# TV2 - Cây tài liệu & C# nhánh Book
+/src/domain/books/                      @huynhtrongkhoi61-lgtm
+/src/domain/common/IIdentifiable.h      @huynhtrongkhoi61-lgtm
+/src/domain/common/IToCSV.h             @huynhtrongkhoi61-lgtm
+/src/domain/common/StatusEnums.*        @huynhtrongkhoi61-lgtm
+/translation_csharp/Book.cs             @huynhtrongkhoi61-lgtm
+/translation_csharp/Textbook.cs         @huynhtrongkhoi61-lgtm
+/tests/test_books.cpp                   @huynhtrongkhoi61-lgtm
+
+# TV3 - Cây độc giả & giao diện Độc giả
+/src/domain/people/Person.*             @tankynonolive-collab
+/src/domain/people/Reader.*             @tankynonolive-collab
+/src/domain/people/Student.*            @tankynonolive-collab
+/src/domain/people/Lecturer.*           @tankynonolive-collab
+/src/presentation/ReaderProgram.*       @tankynonolive-collab
+/tests/test_readers.cpp                 @tankynonolive-collab
+
+# TV4 - Thời gian, ca trực, IClock
+/src/domain/time/                       @LocNMP
+/src/domain/ports/IClock.h              @LocNMP
+/src/domain/people/Librarian.*          @LocNMP
+/src/infrastructure/SystemClock.*       @LocNMP
+/tests/fakes/FakeClock.h                @LocNMP
+/tests/test_time.cpp                    @LocNMP
+/translation_csharp/IClock.cs           @LocNMP
+/translation_csharp/Shift.cs            @LocNMP
+
+# TV5 - Lưu trữ CSV, CMake & CI
+/src/domain/ports/IStorage.h            @vminh123123-web
+/src/domain/common/DomainUtils.*        @vminh123123-web
+/src/infrastructure/CsvStorage.*        @vminh123123-web
+/tests/fakes/FakeStorage.h              @vminh123123-web
+/tests/test_storage.cpp                 @vminh123123-web
+/CMakeLists.txt                         @vminh123123-web
+/.github/workflows/                     @vminh123123-web
+
+# TV6 - Quản trị kho, UI Thủ thư & main
+/src/domain/LibraryAdmin.cpp            @duy011007
+/src/infrastructure/ConsolePlatform.*   @duy011007
+/src/presentation/ConsoleHelper.*       @duy011007
+/src/presentation/LibrarianProgram.*    @duy011007
+/src/main.cpp                           @duy011007
+/tests/test_library_admin.cpp           @duy011007

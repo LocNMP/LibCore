@@ -1,0 +1,19 @@
+# Phụ trách: TV5
+name: C++17 Build & Sanitizer Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake with ASan + UBSan
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
+      - name: Build all targets (-std=c++17 -Wall -Wextra)
+        run: cmake --build build --parallel
+      - name: Run tests under ASan + UBSan
+        run: ctest --test-dir build --output-on-failure

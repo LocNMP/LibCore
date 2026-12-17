@@ -11,6 +11,7 @@
 
 # Build directories
 build/
+build-*/
 bin/
 obj/
 Debug/
@@ -38,3 +39,17 @@ Makefile
 # OS files
 .DS_Store
 Thumbs.db
+
+# Build (bổ sung)
+out/
+*.pdb
+*.ilk
+
+# IDE - CLion / JetBrains
+.idea/
+
+# Dữ liệu CSV sinh ra lúc chạy chương trình
+Books.csv
+Readers.csv
+Librarians.csv
+Slips.csv
