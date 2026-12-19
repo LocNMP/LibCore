@@ -1,6 +1,56 @@
-// Phụ trách: TV6 (YC3 - Thông báo sự kiện nghiệp vụ)
-
 #include "domain/events/LibraryEvent.h"
+#include "domain/DomainUtils.h"
 
-// TODO(TV6): cài đặt ToString(LibraryEventType) và LibraryEvent
-//   (constructor ném std::invalid_argument khi vi phạm invariant, so sánh ==/!= theo toàn bộ giá trị).
+#include <stdexcept>
+
+std::string ToString(LibraryEventType type)
+{
+    switch (type)
+    {
+        case LibraryEventType::SlipSubmitted:    return "SLIP_SUBMITTED";
+        case LibraryEventType::SlipHandedOver:   return "SLIP_HANDED_OVER";
+        case LibraryEventType::SlipReturned:     return "SLIP_RETURNED";
+        case LibraryEventType::PenaltyCollected: return "PENALTY_COLLECTED";
+        case LibraryEventType::SlipCancelled:    return "SLIP_CANCELLED";
+    }
+    return "UNKNOWN";
+}
+
+LibraryEvent::LibraryEvent(LibraryEventType type,
+                           const DateOnly& date,
+                           const std::string& recipientId,
+                           const std::string& referenceId,
+                           long long amount)
+    : eType(type),
+      dDate(date),
+      sRecipientId(DomainUtils::Trim(recipientId)),
+      sReferenceId(DomainUtils::Trim(referenceId)),
+      lAmount(amount)
+{
+    if (DomainUtils::IsNullOrWhiteSpace(this->sRecipientId))
+    {
+        throw std::invalid_argument("Mã độc giả nhận thông báo (recipientId) không được để trống!");
+    }
+    if (DomainUtils::IsNullOrWhiteSpace(this->sReferenceId))
+    {
+        throw std::invalid_argument("Mã tham chiếu (referenceId) không được để trống!");
+    }
+    if (this->lAmount < 0)
+    {
+        throw std::invalid_argument("Số tiền trong sự kiện (amount) không được âm!");
+    }
+}
+
+bool LibraryEvent::operator==(const LibraryEvent& other) const
+{
+    return this->eType == other.eType &&
+           this->dDate == other.dDate &&
+           this->sRecipientId == other.sRecipientId &&
+           this->sReferenceId == other.sReferenceId &&
+           this->lAmount == other.lAmount;
+}
+
+bool LibraryEvent::operator!=(const LibraryEvent& other) const
+{
+    return !(*this == other);
+}
