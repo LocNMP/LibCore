@@ -1,7 +1,7 @@
 #ifndef DOMAIN_COMMON_IIDENTIFIABLE_H
 #define DOMAIN_COMMON_IIDENTIFIABLE_H
 
-// Phụ trách: TV2
+// Phụ trách: TV3
 
 #include <string>
 

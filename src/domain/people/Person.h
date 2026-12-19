@@ -1,7 +1,7 @@
 #ifndef DOMAIN_PEOPLE_PERSON_H
 #define DOMAIN_PEOPLE_PERSON_H
 
-// Phụ trách: TV3
+// Phụ trách: TV4
 
 #include "domain/common/IIdentifiable.h"
 #include "domain/common/IToCSV.h"

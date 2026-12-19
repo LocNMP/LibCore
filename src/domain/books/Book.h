@@ -1,7 +1,7 @@
 #ifndef DOMAIN_BOOKS_BOOK_H
 #define DOMAIN_BOOKS_BOOK_H
 
-// Phụ trách: TV2
+// Phụ trách: TV3
 
 #include "domain/common/IIdentifiable.h"
 #include "domain/common/IToCSV.h"

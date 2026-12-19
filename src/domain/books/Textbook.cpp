@@ -1,5 +1,5 @@
-// Phụ trách: TV2
+// Phụ trách: TV3
 
 #include "domain/books/Textbook.h"
 
-// TODO(TV2): cài đặt Textbook (prefix "TB", phạt quá hạn, CSV, chi tiết).
+// TODO(TV3): cài đặt Textbook (prefix "TB", phạt quá hạn, CSV, chi tiết).

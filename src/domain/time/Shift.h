@@ -1,7 +1,7 @@
 #ifndef DOMAIN_TIME_SHIFT_H
 #define DOMAIN_TIME_SHIFT_H
 
-// Phụ trách: TV4
+// Phụ trách: TV5
 
 #include "domain/time/DateTime.h"
 

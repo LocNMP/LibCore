@@ -1,6 +1,8 @@
 #ifndef TESTS_TEST_FRAMEWORK_H
 #define TESTS_TEST_FRAMEWORK_H
 
+// Phụ trách: TV2 (Maintainer test)
+
 // Bộ khung kiểm thử tối giản dùng chung cho cả nhóm (không cần thư viện ngoài).
 // Cách dùng trong file test của mình:
 //     CHECK(reader.GetTotalDebt() == 0);

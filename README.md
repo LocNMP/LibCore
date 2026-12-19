@@ -1,17 +1,26 @@
 # LibCore: Hệ thống Quản lý Thư viện Đại học (C++17, kiến trúc 3 tầng)
 
-Đồ án học phần OOPR230279.
+Đồ án học phần OOPR230279. Nhóm 6 thành viên, mỗi người làm chủ một trụ cột: **MC1, MC2, MC3** (bắt buộc) và **YC1, YC2, YC3** (tự chọn).
+
+| Mã | Yêu cầu (ngôn ngữ nghiệp vụ) |
+|---|---|
+| MC1 | Đối tượng luôn hợp lệ: tài liệu, độc giả, phiếu mượn hợp lệ ngay khi tạo; phiếu đi đúng 5 trạng thái; thao tác vi phạm bị từ chối an toàn |
+| MC2 | Vòng đời & sở hữu tường minh: rõ ai sở hữu gì; cấm xóa tài liệu còn trong lịch sử phiếu; tệp dữ liệu luôn được đóng an toàn |
+| MC3 | Hành vi nhiều biến thể: luật mượn và mức phạt đổi theo loại tài liệu, loại độc giả; thêm loại mới không phải sửa luồng chung |
+| YC1 | Hoàn tác thao tác giỏ đặt trước gần nhất, có kiểm tra lại khi khôi phục; khóa lịch sử khi đã gửi phiếu |
+| YC2 | Thủ thư trong ca xuất báo cáo tổng hợp dạng Văn bản / CSV / Markdown mà không đổi dữ liệu |
+| YC3 | Tự động thông báo 5 mốc nghiệp vụ tới các kênh đã đăng ký; gắn/gỡ kênh linh hoạt |
 
 ## Build và chạy
 
 Dự án dùng **CMake** để build. CMake đọc file `CMakeLists.txt` rồi tự sinh lệnh biên dịch phù hợp với từng hệ điều hành và trình biên dịch. Nhờ vậy cả nhóm, dù dùng Windows, macOS hay Linux, VS Code hay IDE khác, đều build bằng **cùng một bộ lệnh**.
 
-`CMakeLists.txt` tạo ra 3 chương trình:
+`CMakeLists.txt` có 5 target: 2 thư viện `domain_core`, `infrastructure` và 3 chương trình:
 
 | Chương trình | Là gì | Mã nguồn |
 |---|---|---|
 | `Manage_University_Library` | Ứng dụng console cho Độc giả và Thủ thư | `src/main.cpp` + `src/presentation/` |
-| `unit_tests` | Chạy toàn bộ test, chỉ dùng `FakeClock` và `FakeStorage` | `tests/test_*.cpp` |
+| `unit_tests` | Chạy 8 suite test, chỉ dùng 3 fake viết tay `FakeClock`, `FakeStorage`, `FakeNotifier` | `tests/test_*.cpp` |
 | `lifetime_log_demo` | Minh họa vòng đời đối tượng (MC2) | `tests/lifetime_log_demo.cpp` |
 
 > Hiện các file `.cpp` còn trống nên cả 3 chương trình chạy xong là thoát ngay, `unit_tests` in ra `0 checks, 0 failed`. Đây là bình thường.
@@ -92,51 +101,59 @@ Mỗi lần push lên `main` hoặc mở Pull Request, GitHub Actions (`.github/
 
 ```
 src/
-  domain/                 Tầng Domain Core (thư viện domain_core) - KHÔNG I/O, KHÔNG đồng hồ hệ thống
-    common/               OperationResult, StatusEnums, IIdentifiable, IToCSV, DomainUtils
-    ports/                IClock, IStorage (interface để đảo chiều phụ thuộc)
-    time/                 DateOnly, TimeOnly, Shift (Value Object)
-    books/                Book, Textbook, Thesis, ReferenceBook
-    people/               Person, Reader, Student, Lecturer, Librarian
-    borrowing/            BorrowingSlip
-    Library.h             Aggregate Root
-    Library.cpp           Phần lõi (TV1)
-    LibraryAdmin.cpp      Phần quản trị & thống kê (TV6)
-  infrastructure/         SystemClock, CsvStorage, ConsolePlatform
-  presentation/           ConsoleHelper, ReaderProgram, LibrarianProgram
-  main.cpp                Composition Root
+  domain/                   Tầng Domain Core (thư viện domain_core) - KHÔNG I/O, KHÔNG đồng hồ hệ thống
+    common/                 OperationResult, StatusEnums, IIdentifiable, IToCSV, DomainUtils
+    ports/                  IClock, IStorage (interface để đảo chiều phụ thuộc)
+    time/                   DateOnly, TimeOnly, Shift (Value Object)
+    books/                  Book, Textbook, Thesis, ReferenceBook
+    people/                 Person, Reader, Student, Lecturer, Librarian
+    borrowing/              BorrowingSlip (máy trạng thái) + BorrowingSlipCart.cpp (giỏ & Undo YC1)
+    report/                 IReportFormatter, 3 formatter, ReportExporter (YC2)
+    events/                 LibraryEvent, INotificationListener (YC3)
+    Library.h               Aggregate Root (mỗi nhóm hàm cài đặt ở 1 file .cpp riêng bên dưới)
+    Library.cpp             Lõi sở hữu, xóa an toàn, phục hồi (TV2)
+    LibraryGuards.cpp       Chốt chặn quản trị kho & thu phạt (TV1)
+    LibrarySearch.cpp       Tra cứu đa hình (TV3)
+    LibraryStats.cpp        Thống kê & xác thực thủ thư (TV5)
+    LibraryEvents.cpp       Thông báo sự kiện & xử lý phiếu tại quầy (TV6)
+  infrastructure/           SystemClock, CsvStorage, ConsolePlatform, ConsoleNotifier
+  presentation/             ConsoleHelper, ReaderProgram, LibrarianProgram
+  main.cpp                  Composition Root + AutoSaveGuard
 tests/
-  TestFramework.h         Macro CHECK / CHECK_THROWS dùng chung
-  fakes/                  FakeClock, FakeStorage (viết tay)
-  test_main.cpp           Bộ chạy test chung
-  test_*.cpp              Mỗi thành viên một file test
-  lifetime_log_demo.cpp   Minh họa vòng đời MC2
-translation_csharp/       Bản dịch 4 lớp sang C# + bảng so sánh ngữ nghĩa
-docs/                     Sơ đồ, CRC, Ownership Map, hồ sơ D1-D7
+  TestFramework.h           Macro CHECK / CHECK_THROWS dùng chung
+  TestSuites.h              Khai báo 8 suite bắt buộc
+  test_main.cpp             Chạy 8 suite
+  fakes/                    FakeClock, FakeStorage, FakeNotifier (viết tay)
+  test_mc*/test_yc*/...     Mỗi người một hoặc vài file test riêng
+  lifetime_log_demo.cpp     Minh họa vòng đời MC2
+translation_csharp/         Bản dịch 4 lớp sang C# + bảng so sánh ngữ nghĩa
+docs/                       Sơ đồ, CRC, Ownership Map, hồ sơ D1-D9
 ```
 
-**Quy tắc phụ thuộc:** `presentation -> infrastructure -> domain`. Domain không bao giờ `#include` file của hai tầng kia. `#include` luôn ghi đường dẫn tính từ `src/`, ví dụ `#include "domain/books/Book.h"`.
+**Quy tắc phụ thuộc:** `presentation -> infrastructure -> domain`. Domain không bao giờ `#include` file của hai tầng kia; Domain chỉ khai báo interface (`IClock`, `IStorage`, `INotificationListener`, `IReportFormatter`). `#include` luôn ghi đường dẫn tính từ `src/`, ví dụ `#include "domain/books/Book.h"`.
 
 ## Phân công
 
-| TV | Domain Core | Infrastructure / Presentation / C# | Test |
-|---|---|---|---|
-| 1 | `borrowing/BorrowingSlip`, `Library.cpp`, `common/OperationResult.h` | Điều phối kiến trúc, Ownership Map | `test_library_core.cpp`, `lifetime_log_demo.cpp` |
-| 2 | `common/IIdentifiable.h`, `IToCSV.h`, `StatusEnums`, `books/*` | `Book.cs`, `Textbook.cs`, `SEMANTIC_COMPARISON.md` | `test_books.cpp` |
-| 3 | `people/Person`, `Reader`, `Student`, `Lecturer` | `presentation/ReaderProgram` | `test_readers.cpp` |
-| 4 | `time/*`, `ports/IClock.h`, `people/Librarian` | `infrastructure/SystemClock`, `IClock.cs`, `Shift.cs` | `fakes/FakeClock.h`, `test_time.cpp` |
-| 5 | `ports/IStorage.h`, `common/DomainUtils` | `infrastructure/CsvStorage`, `CMakeLists.txt`, CI | `fakes/FakeStorage.h`, `test_storage.cpp` |
-| 6 | `LibraryAdmin.cpp` (8 hàm quản trị/thống kê) | `ConsolePlatform`, `ConsoleHelper`, `LibrarianProgram`, `main.cpp` | `test_library_admin.cpp` |
+| TV | Trụ cột | Domain Core | Infrastructure / Presentation / C# / Build | Test |
+|---|---|---|---|---|
+| 1 | **MC1** | `borrowing/BorrowingSlip.cpp` (máy trạng thái), `common/OperationResult.h`, `StatusEnums`, `LibraryGuards.cpp` | Điều phối kiến trúc, gom D2 | `test_mc1_slip_invariants.cpp` |
+| 2 | **MC2** | `Library.h` (maintainer), `Library.cpp`, `ports/IStorage.h`, `common/DomainUtils` | `CsvStorage`, `CMakeLists.txt`, CI, khung test | `fakes/FakeStorage.h`, `test_mc2_*.cpp`, `lifetime_log_demo.cpp` |
+| 3 | **MC3** | `common/IIdentifiable.h`, `IToCSV.h`, `books/*`, `LibrarySearch.cpp` | `Book.cs`, `Textbook.cs` | `test_mc1_book_invariants.cpp`, `test_mc3_polymorphism.cpp` |
+| 4 | **YC1** | `people/Person`, `Reader`, `Student`, `Lecturer`, `borrowing/BorrowingSlipCart.cpp` (Undo) | `ReaderProgram` (phím `[U]`) | `test_mc1_reader_invariants.cpp`, `test_yc1_cart_undo.cpp` |
+| 5 | **YC2** | `report/*`, `time/*`, `ports/IClock.h`, `people/Librarian`, `LibraryStats.cpp` | `SystemClock`, `IClock.cs`, `Shift.cs` | `fakes/FakeClock.h`, `test_value_objects.cpp`, `test_yc2_report.cpp` |
+| 6 | **YC3** | `events/*`, `LibraryEvents.cpp` | `ConsoleNotifier`, `ConsolePlatform`, `ConsoleHelper`, `LibrarianProgram`, `main.cpp` | `fakes/FakeNotifier.h`, `test_yc3_notification.cpp` |
 
-Mỗi file đều có dòng `// Phụ trách: TVx` ở đầu và `TODO(TVx)` ghi việc cần làm.
+Mỗi file đều có dòng `// Phụ trách: TVx` ở đầu và `TODO(TVx)` ghi việc cần làm. Hai header dùng chung (`Library.h`, `BorrowingSlip.h`) chia sẵn mục `[TVx]`, còn phần cài đặt nằm ở file `.cpp` riêng của từng người nên không ai phải sửa chung một file.
 
 ## Thứ tự làm (theo phụ thuộc)
 
-1. **Đợt 1 (nền móng, merge sớm nhất):** TV4 `DateTime`, `FakeClock` · TV2 `StatusEnums` · TV5 `DomainUtils`, `FakeStorage`
-2. **Đợt 2:** TV2 cây `Book` · TV3 cây `Reader` · TV4 `Shift`, `Librarian`
-3. **Đợt 3:** TV1 `BorrowingSlip`, `Library.cpp` · TV6 `LibraryAdmin.cpp`
-4. **Đợt 4:** TV5 `CsvStorage` · TV4 `SystemClock` · TV3 `ReaderProgram` · TV6 UI Thủ thư, `main.cpp`
-5. **Đợt 5:** bản dịch C#, tài liệu `docs/`, kịch bản demo
+Ai cũng code được phần của mình ngay. Thứ tự dưới đây là **thứ tự merge**: phần sau cần phần trước có trên `main` mới chạy test được.
+
+1. **Đợt 1 (nền móng):** TV5 `DateTime`, `FakeClock` · TV1 `StatusEnums` · TV2 `DomainUtils`, `FakeStorage` · TV6 `LibraryEvent`, `FakeNotifier`
+2. **Đợt 2 (thực thể):** TV3 cây `Book` · TV4 cây `Person → Reader → Student/Lecturer` · TV5 `Shift`, `Librarian`
+3. **Đợt 3 (nghiệp vụ):** TV1 `BorrowingSlip.cpp` → TV4 `BorrowingSlipCart.cpp` · TV2 `Library.cpp` · TV1 `LibraryGuards.cpp` · TV3 `LibrarySearch.cpp` · TV5 `LibraryStats.cpp` · TV6 `LibraryEvents.cpp`
+4. **Đợt 4 (báo cáo, hạ tầng, giao diện):** TV5 `ReportExporter`, `SystemClock` · TV2 `CsvStorage`, `lifetime_log_demo` · TV6 `ConsoleNotifier`, UI Thủ thư, `main.cpp` · TV4 `ReaderProgram`
+5. **Đợt 5:** bản dịch C#, hồ sơ `docs/`, kịch bản demo
 
 Trong lúc chờ đợt trước, hãy viết test và tài liệu cho phần của mình.
 
@@ -146,9 +163,9 @@ Trong lúc chờ đợt trước, hãy viết test và tài liệu cho phần c�
 2. Tạo nhánh từ `main` mới nhất:
    ```bash
    git switch main && git pull
-   git switch -c feature/tv2-book-hierarchy
+   git switch -c feat/mc3-book-hierarchy
    ```
-3. Tên nhánh: `feature/tvX-mo-ta-ngan`, `fix/tvX-mo-ta-ngan`, `docs/tvX-mo-ta-ngan`.
+3. Tên nhánh theo trụ cột: `feat/mc1-slip`, `feat/yc1-undo`, `fix/mc2-remove-reader`, `docs/yc2-report`... Mỗi người chỉ làm trên nhánh của mình, commit bằng đúng tài khoản sinh viên, không push hộ code của nhau.
 4. Commit nhỏ, mô tả rõ: `feat(books): validate năm xuất bản`, `test(readers): nộp nợ âm`, `fix(slip): chặn chuyển trạng thái sai`.
 5. Cập nhật nhánh từ `main` mỗi ngày (`git pull --rebase origin main`) để tránh xung đột dồn lại.
 6. **Header (`.h`) là hợp đồng chung.** Muốn đổi chữ ký hàm public thì báo cả nhóm trước khi sửa.

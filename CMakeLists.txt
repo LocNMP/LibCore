@@ -1,4 +1,4 @@
-# Phụ trách: TV5
+# Phụ trách: TV2
 # Toàn bộ file nguồn đã được liệt kê sẵn. Chỉ sửa file này khi nhóm thống nhất thêm/bớt file.
 
 cmake_minimum_required(VERSION 3.16)
@@ -40,17 +40,24 @@ add_library(domain_core STATIC
     src/domain/people/Lecturer.cpp
     src/domain/people/Librarian.cpp
     src/domain/borrowing/BorrowingSlip.cpp
+    src/domain/borrowing/BorrowingSlipCart.cpp
+    src/domain/events/LibraryEvent.cpp
+    src/domain/report/ReportExporter.cpp
     src/domain/Library.cpp
-    src/domain/LibraryAdmin.cpp
+    src/domain/LibraryGuards.cpp
+    src/domain/LibrarySearch.cpp
+    src/domain/LibraryStats.cpp
+    src/domain/LibraryEvents.cpp
 )
 target_include_directories(domain_core PUBLIC src)
 apply_strict_warnings(domain_core)
 
-# 2. Infrastructure: cài đặt các port của Domain (IClock, IStorage) và console của hệ điều hành.
+# 2. Infrastructure: cài đặt các port của Domain (IClock, IStorage, INotificationListener) và console của hệ điều hành.
 add_library(infrastructure STATIC
     src/infrastructure/SystemClock.cpp
     src/infrastructure/CsvStorage.cpp
     src/infrastructure/ConsolePlatform.cpp
+    src/infrastructure/ConsoleNotifier.cpp
 )
 target_link_libraries(infrastructure PUBLIC domain_core)
 apply_strict_warnings(infrastructure)
@@ -65,15 +72,19 @@ add_executable(Manage_University_Library
 target_link_libraries(Manage_University_Library PRIVATE infrastructure domain_core)
 apply_strict_warnings(Manage_University_Library)
 
-# 4. Unit tests: CHỈ link domain_core + Fake viết tay, không dùng Infrastructure thật.
+# 4. Unit tests: 8 suite, CHỈ link domain_core + 3 Fake viết tay (FakeClock, FakeStorage, FakeNotifier).
 add_executable(unit_tests
     tests/test_main.cpp
-    tests/test_time.cpp
-    tests/test_books.cpp
-    tests/test_readers.cpp
-    tests/test_storage.cpp
-    tests/test_library_core.cpp
-    tests/test_library_admin.cpp
+    tests/test_mc1_slip_invariants.cpp
+    tests/test_mc1_book_invariants.cpp
+    tests/test_mc1_reader_invariants.cpp
+    tests/test_mc2_ownership.cpp
+    tests/test_mc2_storage_roundtrip.cpp
+    tests/test_mc3_polymorphism.cpp
+    tests/test_value_objects.cpp
+    tests/test_yc1_cart_undo.cpp
+    tests/test_yc2_report.cpp
+    tests/test_yc3_notification.cpp
 )
 target_include_directories(unit_tests PRIVATE tests)
 target_link_libraries(unit_tests PRIVATE domain_core)

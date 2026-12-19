@@ -20,6 +20,7 @@ private:
     void ReaderService();
     void BookService();
     void CreateCounterSlip();
+    void ExportReport();            // YC2: chọn Plain Text / CSV / Markdown, gọi ReportExporter (TV5)
     void DisplayGuideMenu() const;
 
     std::unique_ptr<Reader> PromptCreateReader() const;

@@ -1,7 +1,7 @@
 #ifndef DOMAIN_COMMON_STATUS_ENUMS_H
 #define DOMAIN_COMMON_STATUS_ENUMS_H
 
-// Phụ trách: TV2
+// Phụ trách: TV1
 // Các giá trị enum là hợp đồng chung (CSV, UI, test đều dùng) -> KHÔNG đổi tên/thứ tự khi chưa báo cả nhóm.
 
 #include <string>

@@ -1,5 +1,5 @@
-// Phụ trách: TV2
-// TODO(TV2): dịch lớp Textbook (dùng override, sealed nếu cần).
+// Phụ trách: TV3
+// TODO(TV3): dịch lớp Textbook (dùng override, sealed nếu cần).
 
 namespace ManageUniversityLibrary.Domain
 {

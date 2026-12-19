@@ -1,7 +1,7 @@
 #ifndef PRESENTATION_READER_PROGRAM_H
 #define PRESENTATION_READER_PROGRAM_H
 
-// Phụ trách: TV3
+// Phụ trách: TV4
 
 #include "domain/Library.h"
 
@@ -10,7 +10,7 @@
 #include <vector>
 
 // Presentation controller for the Reader console session (UI only, no business rules).
-// Phím tắt: F/A/R/V/S/C/H/M/E.
+// Phím tắt: F/A/R/U/V/S/C/H/M/E ([U] = Hoàn tác thao tác giỏ gần nhất - YC1).
 class ReaderProgram
 {
 private:
@@ -27,6 +27,7 @@ private:
     void DisplayGuideMenu() const;
     void AddBookToSlip();
     void RemoveBookFromSlip();
+    void UndoLastCartAction();
     void SaveSlip();
     bool ExitSession();
     void SortBookByNameLength();

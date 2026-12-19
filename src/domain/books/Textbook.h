@@ -1,7 +1,7 @@
 #ifndef DOMAIN_BOOKS_TEXTBOOK_H
 #define DOMAIN_BOOKS_TEXTBOOK_H
 
-// Phụ trách: TV2
+// Phụ trách: TV3
 
 #include "domain/books/Book.h"
 

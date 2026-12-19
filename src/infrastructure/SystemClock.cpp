@@ -1,5 +1,5 @@
-// Phụ trách: TV4
+// Phụ trách: TV5
 
 #include "infrastructure/SystemClock.h"
 
-// TODO(TV4): đọc đồng hồ hệ thống bằng <chrono>/<ctime>.
+// TODO(TV5): đọc đồng hồ hệ thống bằng <chrono>/<ctime>.

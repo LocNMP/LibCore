@@ -1,7 +1,7 @@
 #ifndef DOMAIN_PEOPLE_READER_H
 #define DOMAIN_PEOPLE_READER_H
 
-// Phụ trách: TV3
+// Phụ trách: TV4
 
 #include "domain/people/Person.h"
 

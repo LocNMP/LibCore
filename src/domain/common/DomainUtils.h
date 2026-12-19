@@ -1,7 +1,7 @@
 #ifndef DOMAIN_COMMON_DOMAIN_UTILS_H
 #define DOMAIN_COMMON_DOMAIN_UTILS_H
 
-// Phụ trách: TV5
+// Phụ trách: TV2
 
 #include <string>
 #include <vector>

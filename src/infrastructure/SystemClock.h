@@ -1,7 +1,7 @@
 #ifndef INFRASTRUCTURE_SYSTEM_CLOCK_H
 #define INFRASTRUCTURE_SYSTEM_CLOCK_H
 
-// Phụ trách: TV4
+// Phụ trách: TV5
 
 #include "domain/ports/IClock.h"
 
