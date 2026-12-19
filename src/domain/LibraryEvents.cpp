@@ -1,10 +1,133 @@
-// Phụ trách: TV6 (YC3 - Thông báo sự kiện nghiệp vụ)
+// Phụ trách: TV6 
 
 #include "domain/Library.h"
 
-// TODO(TV6): cài đặt nhóm [TV6] trong Library.h:
-//   - AddNotificationListener (bỏ qua nullptr, chặn đăng ký trùng), RemoveNotificationListener.
-//   - NotifyEvent: gửi LibraryEvent tới mọi listener đã đăng ký.
-//   - HandoverSlip / ReturnSlip / CancelSlip: tìm phiếu, gọi CompleteHandover / ProcessReturn / LibrarianCancel
-//     của BorrowingSlip, bắt ngoại lệ thành OperationResult::Fail, thành công thì phát SLIP_HANDED_OVER /
-//     SLIP_RETURNED / SLIP_CANCELLED kèm clock.Today() và mã độc giả.
+#include <algorithm>
+#include <exception>
+#include <memory>
+#include <string>
+
+void Library::AddNotificationListener(INotificationListener* listener)
+{
+    if (listener == nullptr)
+    {
+        return;
+    }
+
+    auto it = std::find(this->listeners.begin(), this->listeners.end(), listener);
+    if (it == this->listeners.end())
+    {
+        this->listeners.push_back(listener);
+    }
+}
+
+void Library::RemoveNotificationListener(INotificationListener* listener)
+{
+    if (listener == nullptr)
+    {
+        return;
+    }
+
+    this->listeners.erase(
+        std::remove(this->listeners.begin(), this->listeners.end(), listener),
+        this->listeners.end()
+    );
+}
+
+void Library::NotifyEvent(const LibraryEvent& event) const
+{
+    for (INotificationListener* listener : this->listeners)
+    {
+        if (listener != nullptr)
+        {
+            listener->OnEvent(event);
+        }
+    }
+}
+
+OperationResult Library::HandoverSlip(const std::string& slipId, Librarian* approver)
+{
+    std::shared_ptr<BorrowingSlip> slip = this->FindSlip(slipId);
+    if (slip == nullptr)
+    {
+        return OperationResult::Fail("[LỖI] Không tìm thấy phiếu mượn [" + slipId + "]!");
+    }
+
+    try
+    {
+        slip->CompleteHandover(approver, this->clock);
+    }
+    catch (const std::exception& ex)
+    {
+        return OperationResult::Fail(std::string("[TỪ CHỐI] ") + ex.what());
+    }
+
+    LibraryEvent event(
+        LibraryEventType::SlipHandedOver,
+        this->clock.Today(),
+        slip->GetBorrower()->GetID(),
+        slip->GetID(),
+        0
+    );
+    this->NotifyEvent(event);
+
+    return OperationResult::Ok("[THÀNH CÔNG] Đã bàn giao phiếu #" + slip->GetID() + "!");
+}
+
+OperationResult Library::ReturnSlip(const std::string& slipId, int damagedCount, int lostCount)
+{
+    std::shared_ptr<BorrowingSlip> slip = this->FindSlip(slipId);
+    if (slip == nullptr)
+    {
+        return OperationResult::Fail("[LỖI] Không tìm thấy phiếu mượn [" + slipId + "]!");
+    }
+
+    try
+    {
+        slip->ProcessReturn(damagedCount, lostCount, this->clock);
+    }
+    catch (const std::exception& ex)
+    {
+        return OperationResult::Fail(std::string("[LỖI] ") + ex.what());
+    }
+
+    LibraryEvent event(
+        LibraryEventType::SlipReturned,
+        this->clock.Today(),
+        slip->GetBorrower()->GetID(),
+        slip->GetID(),
+        slip->GetTotalFine()
+    );
+    this->NotifyEvent(event);
+
+    return OperationResult::Ok("[THÀNH CÔNG] Đã tiếp nhận trả sách cho phiếu #" + slip->GetID() + "!");
+}
+
+OperationResult Library::CancelSlip(const std::string& slipId)
+{
+    std::shared_ptr<BorrowingSlip> slip = this->FindSlip(slipId);
+    if (slip == nullptr)
+    {
+        return OperationResult::Fail("[LỖI] Không tìm thấy phiếu mượn [" + slipId + "]!");
+    }
+
+    try
+    {
+        slip->LibrarianCancel();
+    }
+    catch (const std::exception& ex)
+    {
+        return OperationResult::Fail(std::string("[TỪ CHỐI] ") + ex.what());
+    }
+
+    LibraryEvent event(
+        LibraryEventType::SlipCancelled,
+        this->clock.Today(),
+        slip->GetBorrower()->GetID(),
+        slip->GetID(),
+        0
+    );
+    this->NotifyEvent(event);
+
+    return OperationResult::Ok("[THÀNH CÔNG] Đã hủy phiếu #" + slip->GetID() + "!");
+}
