@@ -1,5 +1,5 @@
 #include "domain/events/LibraryEvent.h"
-#include "domain/DomainUtils.h"
+#include "domain/common/DomainUtils.h"
 
 #include <stdexcept>
 
