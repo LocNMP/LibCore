@@ -1,7 +1,7 @@
 #include "ConsoleHelper.h"
-#include "domain/DomainUtils.h"
-#include "domain/Librarian.h"
-#include "domain/Reader.h"
+#include "domain/common/DomainUtils.h"
+#include "domain/people/Librarian.h"
+#include "domain/people/Reader.h"
 #include "infrastructure/ConsolePlatform.h"
 
 #include <algorithm>
