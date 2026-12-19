@@ -1,5 +1,19 @@
-// Phụ trách: TV6 (YC3 - Thông báo sự kiện nghiệp vụ)
-
 #include "infrastructure/ConsoleNotifier.h"
+#include "domain/common/DomainUtils.h"
 
-// TODO(TV6): in một dòng thông báo gồm loại sự kiện (ToString), ngày nghiệp vụ, mã người nhận, mã tham chiếu, số tiền.
+#include <iostream>
+
+void ConsoleNotifier::OnEvent(const LibraryEvent& event)
+{
+    std::cout << "[THÔNG BÁO][" << ToString(event.GetType()) << "] "
+              << "Ngày: " << event.GetDate().ToString()
+              << " | Độc giả: " << event.GetRecipientId()
+              << " | Tham chiếu: " << event.GetReferenceId();
+
+    if (event.GetAmount() > 0)
+    {
+        std::cout << " | Số tiền: " << DomainUtils::FormatNumber(event.GetAmount()) << " VNĐ";
+    }
+
+    std::cout << std::endl;
+}
