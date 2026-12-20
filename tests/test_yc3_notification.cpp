@@ -5,132 +5,145 @@
 
 #include "domain/Library.h"
 #include "domain/books/Textbook.h"
-#include "domain/borrowing/BorrowingSlip.h"
 #include "domain/events/LibraryEvent.h"
 #include "domain/people/Librarian.h"
 #include "domain/people/Student.h"
-#include "domain/ports/IClock.h"
 #include "domain/time/Shift.h"
+#include "fakes/FakeClock.h"
 #include "fakes/FakeNotifier.h"
 
 #include <memory>
 #include <stdexcept>
-#include <string>
 
 namespace
 {
-    class FixedClock : public IClock
+    void Seed(Library& lib, const FakeClock& clock)
     {
-    private:
-        DateOnly today;
-        TimeOnly now;
-
-    public:
-        explicit FixedClock(const DateOnly& date, const TimeOnly& time = TimeOnly(9, 0))
-            : today(date), now(time)
+        for (int i = 1; i <= 3; ++i)
         {
+            const std::string id = "TB000" + std::to_string(i);
+            lib.AddBook(std::make_unique<Textbook>(id, "Sách " + id, "Tác giả", DateOnly(2022, 1, 1),
+                                                   clock.Today(), "A01", BookStatus::Available, "OOP"));
         }
+        lib.AddReader(std::make_unique<Student>("ST0001", "Nguyễn An", "0901111111", 0, "CNTT"));
+        lib.AddLibrarian(std::make_unique<Librarian>("LB01", "Thủ thư", "0903333333", Shift(TimeOnly(7, 0), TimeOnly(17, 0))));
+    }
 
-        DateOnly Today() const override
-        {
-            return this->today;
-        }
-
-        TimeOnly Now() const override
-        {
-            return this->now;
-        }
-    };
-
-    void TestLibraryEventInvariants()
+    std::shared_ptr<BorrowingSlip> Submit(Library& lib, const std::string& bookId)
     {
-        DateOnly d(2026, 5, 10);
-        LibraryEvent e1(LibraryEventType::SlipSubmitted, d, " ST01 ", " SLIP01 ", 0);
-        CHECK(e1.GetRecipientId() == "ST01");
-        CHECK(e1.GetReferenceId() == "SLIP01");
-        CHECK(e1.GetAmount() == 0);
+        auto slip = std::make_shared<BorrowingSlip>(lib.FindReader("ST0001"));
+        slip->AddBook(lib.FindBook(bookId));
+        slip->SendToLibrary(lib, SlipStatus::WaitingForPickup);
+        return slip;
+    }
 
-        CHECK_THROWS(std::invalid_argument, LibraryEvent(LibraryEventType::SlipSubmitted, d, "   ", "SLIP01", 0));
-        CHECK_THROWS(std::invalid_argument, LibraryEvent(LibraryEventType::SlipSubmitted, d, "ST01", "", 0));
-        CHECK_THROWS(std::invalid_argument, LibraryEvent(LibraryEventType::PenaltyCollected, d, "ST01", "ST01", -1000));
+    void TestLibraryEventValueObject()
+    {
+        const DateOnly d(2026, 3, 1);
+        CHECK(ToString(LibraryEventType::SlipSubmitted) == "SLIP_SUBMITTED");
+        CHECK(ToString(LibraryEventType::SlipHandedOver) == "SLIP_HANDED_OVER");
+        CHECK(ToString(LibraryEventType::SlipReturned) == "SLIP_RETURNED");
+        CHECK(ToString(LibraryEventType::PenaltyCollected) == "PENALTY_COLLECTED");
+        CHECK(ToString(LibraryEventType::SlipCancelled) == "SLIP_CANCELLED");
+
+        LibraryEvent a(LibraryEventType::SlipReturned, d, "ST0001", "SLIP1", 5000);
+        LibraryEvent b(LibraryEventType::SlipReturned, d, "ST0001", "SLIP1", 5000);
+        LibraryEvent c(LibraryEventType::SlipReturned, d, "ST0001", "SLIP1", 0);
+        CHECK(a == b);
+        CHECK(a != c);
+
+        CHECK_THROWS(std::invalid_argument, LibraryEvent(LibraryEventType::SlipSubmitted, d, "  ", "SLIP1"));
+        CHECK_THROWS(std::invalid_argument, LibraryEvent(LibraryEventType::SlipSubmitted, d, "ST0001", ""));
+        CHECK_THROWS(std::invalid_argument, LibraryEvent(LibraryEventType::PenaltyCollected, d, "ST0001", "ST0001", -1));
+    }
+
+    void TestFiveEventsReachListener()
+    {
+        FakeClock clock(DateOnly(2026, 3, 1), TimeOnly(9, 0));
+        FakeNotifier notifier;          // khai báo trước lib: sống lâu hơn lib
+        Library lib("Thư viện Sự kiện", clock);
+        Seed(lib, clock);
+        lib.AddNotificationListener(&notifier);
+        Librarian* lb = lib.FindLibrarian("LB01");
+
+        // 1. SLIP_SUBMITTED
+        auto slip1 = Submit(lib, "TB0001");
+        CHECK(notifier.Count() == 1u);
+        CHECK(notifier.Last() == LibraryEvent(LibraryEventType::SlipSubmitted, DateOnly(2026, 3, 1), "ST0001", "SLIP1"));
+
+        // 2. SLIP_HANDED_OVER
+        CHECK(lib.HandoverSlip("SLIP1", lb).success);
+        CHECK(notifier.Last() == LibraryEvent(LibraryEventType::SlipHandedOver, DateOnly(2026, 3, 1), "ST0001", "SLIP1"));
+
+        // 3. SLIP_RETURNED: quá hạn 2 ngày * 5.000 = 10.000, ghi đúng ngày nghiệp vụ theo FakeClock.
+        clock.AdvanceDays(16);
+        CHECK(lib.ReturnSlip("SLIP1", 0, 0).success);
+        CHECK(notifier.Last() == LibraryEvent(LibraryEventType::SlipReturned, DateOnly(2026, 3, 17), "ST0001", "SLIP1", 10000));
+
+        // 4. PENALTY_COLLECTED
+        CHECK(lib.CollectPenalty("ST0001", 10000).success);
+        CHECK(notifier.Last() == LibraryEvent(LibraryEventType::PenaltyCollected, DateOnly(2026, 3, 17), "ST0001", "ST0001", 10000));
+
+        // 5. SLIP_CANCELLED
+        auto slip2 = Submit(lib, "TB0002");
+        CHECK(lib.CancelSlip(slip2->GetID()).success);
+        CHECK(notifier.Last() == LibraryEvent(LibraryEventType::SlipCancelled, DateOnly(2026, 3, 17), "ST0001", "SLIP2"));
+        CHECK(lib.FindBook("TB0002")->GetStatus() == BookStatus::Available);
+
+        CHECK(notifier.Count() == 6u);   // 2 lần SUBMITTED + 4 sự kiện còn lại
+        CHECK(notifier.CountOf(LibraryEventType::SlipSubmitted) == 2u);
+    }
+
+    void TestFailedOperationsEmitNothing()
+    {
+        FakeClock clock(DateOnly(2026, 3, 1), TimeOnly(9, 0));
+        FakeNotifier notifier;
+        Library lib("Thư viện Sự kiện", clock);
+        Seed(lib, clock);
+        lib.AddNotificationListener(&notifier);
+
+        CHECK(!lib.HandoverSlip("SLIP99", lib.FindLibrarian("LB01")).success);   // không có phiếu
+        CHECK(!lib.CollectPenalty("ST0001", 1000).success);                     // không nợ
+        Submit(lib, "TB0001");
+        notifier.Clear();
+
+        clock.SetTime(TimeOnly(18, 0));                                          // ngoài ca
+        CHECK(!lib.HandoverSlip("SLIP1", lib.FindLibrarian("LB01")).success);
+        CHECK(!lib.ReturnSlip("SLIP1", 0, 0).success);                           // chưa bàn giao
+        CHECK(notifier.Count() == 0u);
+    }
+
+    void TestRegistrationRules()
+    {
+        FakeClock clock(DateOnly(2026, 3, 1), TimeOnly(9, 0));
+        FakeNotifier first;
+        FakeNotifier second;
+        Library lib("Thư viện Sự kiện", clock);
+        Seed(lib, clock);
+
+        lib.AddNotificationListener(&first);
+        lib.AddNotificationListener(&first);     // trùng -> bỏ qua
+        lib.AddNotificationListener(nullptr);    // nullptr -> bỏ qua
+        lib.AddNotificationListener(&second);
+
+        Submit(lib, "TB0001");
+        CHECK(first.Count() == 1u);              // không nhận 2 lần
+        CHECK(second.Count() == 1u);
+
+        lib.RemoveNotificationListener(&first);
+        Submit(lib, "TB0002");
+        CHECK(first.Count() == 1u);              // đã gỡ -> không nhận nữa
+        CHECK(second.Count() == 2u);
+
+        lib.RemoveNotificationListener(&first);  // gỡ lần nữa không lỗi
+        CHECK(second.Count() == 2u);
     }
 }
 
 void TestEventNotificationYC3()
 {
-    TestLibraryEventInvariants();
-
-    DateOnly today(2026, 5, 10);
-    FixedClock clock(today);
-    Library lib("Thư viện Test", clock);
-    FakeNotifier notifier;
-
-    // 1. Bỏ qua nullptr và chặn đăng ký trùng
-    lib.AddNotificationListener(nullptr);
-    lib.AddNotificationListener(&notifier);
-    lib.AddNotificationListener(&notifier); // Đăng ký trùng -> chỉ nhận 1 lần
-
-    // Chuẩn bị dữ liệu
-    lib.AddReader(std::make_unique<Student>("ST01", "Nguyen Van A", "0901234567", 0, "CNTT"));
-    lib.AddLibrarian(std::make_unique<Librarian>("LB01", "Tran Thi B", "0907654321", Shift(TimeOnly(7, 0), TimeOnly(17, 0))));
-    lib.AddBook(std::make_unique<Textbook>("TB01", "CTDL", "Author", today, today, "A1", BookStatus::Available, "CS"));
-    lib.AddBook(std::make_unique<Textbook>("TB02", "HDH", "Author", today, today, "A2", BookStatus::Available, "CS"));
-
-    Reader* reader = lib.FindReader("ST01");
-    Librarian* librarian = lib.FindLibrarian("LB01");
-    Book* book1 = lib.FindBook("TB01");
-    Book* book2 = lib.FindBook("TB02");
-
-    // 2. Sự kiện SLIP_SUBMITTED (từ AddSlip trong SendToLibrary)
-    auto slip1 = std::make_shared<BorrowingSlip>(reader);
-    CHECK(slip1->AddBook(book1).success);
-    CHECK(slip1->SendToLibrary(lib, SlipStatus::WaitingForPickup).success);
-    CHECK(notifier.Count() == 1);
-    CHECK(notifier.Last().GetType() == LibraryEventType::SlipSubmitted);
-    CHECK(notifier.Last().GetDate() == today);
-    CHECK(notifier.Last().GetRecipientId() == "ST01");
-    CHECK(notifier.Last().GetReferenceId() == slip1->GetID());
-
-    // 3. Sự kiện SLIP_HANDED_OVER
-    CHECK(lib.HandoverSlip(slip1->GetID(), librarian).success);
-    CHECK(notifier.Count() == 2);
-    CHECK(notifier.Last().GetType() == LibraryEventType::SlipHandedOver);
-    CHECK(notifier.Last().GetDate() == today);
-    CHECK(notifier.Last().GetRecipientId() == "ST01");
-    CHECK(notifier.Last().GetReferenceId() == slip1->GetID());
-
-    // 4. Sự kiện SLIP_RETURNED
-    CHECK(lib.ReturnSlip(slip1->GetID(), 0, 0).success);
-    CHECK(notifier.Count() == 3);
-    CHECK(notifier.Last().GetType() == LibraryEventType::SlipReturned);
-    CHECK(notifier.Last().GetDate() == today);
-    CHECK(notifier.Last().GetRecipientId() == "ST01");
-    CHECK(notifier.Last().GetReferenceId() == slip1->GetID());
-
-    // 5. Sự kiện PENALTY_COLLECTED
-    reader->AddDebt(50000);
-    CHECK(lib.CollectPenalty("ST01", 20000).success);
-    CHECK(notifier.Count() == 4);
-    CHECK(notifier.Last().GetType() == LibraryEventType::PenaltyCollected);
-    CHECK(notifier.Last().GetDate() == today);
-    CHECK(notifier.Last().GetRecipientId() == "ST01");
-    CHECK(notifier.Last().GetAmount() == 20000);
-
-    // 6. Sự kiện SLIP_CANCELLED
-    auto slip2 = std::make_shared<BorrowingSlip>(reader);
-    CHECK(slip2->AddBook(book2).success);
-    CHECK(slip2->SendToLibrary(lib, SlipStatus::WaitingForPickup).success);
-    CHECK(notifier.Count() == 5); // SlipSubmitted cho slip2
-
-    CHECK(lib.CancelSlip(slip2->GetID()).success);
-    CHECK(notifier.Count() == 6);
-    CHECK(notifier.Last().GetType() == LibraryEventType::SlipCancelled);
-    CHECK(notifier.Last().GetDate() == today);
-    CHECK(notifier.Last().GetRecipientId() == "ST01");
-    CHECK(notifier.Last().GetReferenceId() == slip2->GetID());
-
-    // 7. Gỡ đăng ký thì không nhận thông báo nữa
-    lib.RemoveNotificationListener(&notifier);
-    CHECK(lib.CollectPenalty("ST01", 10000).success);
-    CHECK(notifier.Count() == 6);
+    TestLibraryEventValueObject();
+    TestFiveEventsReachListener();
+    TestFailedOperationsEmitNothing();
+    TestRegistrationRules();
 }
