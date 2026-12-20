@@ -6,11 +6,11 @@
 #include "domain/Library.h"
 #include "domain/books/Textbook.h"
 #include "domain/borrowing/BorrowingSlip.h"
-
 #include "domain/events/LibraryEvent.h"
 #include "domain/people/Librarian.h"
 #include "domain/people/Student.h"
 #include "domain/ports/IClock.h"
+#include "domain/time/Shift.h"
 #include "fakes/FakeNotifier.h"
 
 #include <memory>
@@ -23,16 +23,22 @@ namespace
     {
     private:
         DateOnly today;
+        TimeOnly now;
 
     public:
-        explicit FixedClock(const DateOnly& date)
-            : today(date)
+        explicit FixedClock(const DateOnly& date, const TimeOnly& time = TimeOnly(9, 0))
+            : today(date), now(time)
         {
         }
 
         DateOnly Today() const override
         {
             return this->today;
+        }
+
+        TimeOnly Now() const override
+        {
+            return this->now;
         }
     };
 
@@ -66,7 +72,7 @@ void TestEventNotificationYC3()
 
     // Chuẩn bị dữ liệu
     lib.AddReader(std::make_unique<Student>("ST01", "Nguyen Van A", "0901234567", 0, "CNTT"));
-    lib.AddLibrarian(std::make_unique<Librarian>("LB01", "Tran Thi B", "0907654321", WorkShift(ShiftType::Morning)));
+    lib.AddLibrarian(std::make_unique<Librarian>("LB01", "Tran Thi B", "0907654321", Shift(TimeOnly(7, 0), TimeOnly(17, 0))));
     lib.AddBook(std::make_unique<Textbook>("TB01", "CTDL", "Author", today, today, "A1", BookStatus::Available, "CS"));
     lib.AddBook(std::make_unique<Textbook>("TB02", "HDH", "Author", today, today, "A2", BookStatus::Available, "CS"));
 
