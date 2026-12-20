@@ -1,4 +1,4 @@
-// Phụ trách: TV6 
+// Phụ trách: TV6
 
 #include "domain/Library.h"
 
@@ -47,7 +47,16 @@ void Library::NotifyEvent(const LibraryEvent& event) const
 
 OperationResult Library::HandoverSlip(const std::string& slipId, Librarian* approver)
 {
-    std::shared_ptr<BorrowingSlip> slip = this->FindSlip(slipId);
+    std::shared_ptr<BorrowingSlip> slip = nullptr;
+    for (const auto& s : this->lList_of_BorrowingSlip)
+    {
+        if (s != nullptr && s->GetID() == slipId)
+        {
+            slip = s;
+            break;
+        }
+    }
+
     if (slip == nullptr)
     {
         return OperationResult::Fail("[LỖI] Không tìm thấy phiếu mượn [" + slipId + "]!");
@@ -76,7 +85,16 @@ OperationResult Library::HandoverSlip(const std::string& slipId, Librarian* appr
 
 OperationResult Library::ReturnSlip(const std::string& slipId, int damagedCount, int lostCount)
 {
-    std::shared_ptr<BorrowingSlip> slip = this->FindSlip(slipId);
+    std::shared_ptr<BorrowingSlip> slip = nullptr;
+    for (const auto& s : this->lList_of_BorrowingSlip)
+    {
+        if (s != nullptr && s->GetID() == slipId)
+        {
+            slip = s;
+            break;
+        }
+    }
+
     if (slip == nullptr)
     {
         return OperationResult::Fail("[LỖI] Không tìm thấy phiếu mượn [" + slipId + "]!");
@@ -105,7 +123,16 @@ OperationResult Library::ReturnSlip(const std::string& slipId, int damagedCount,
 
 OperationResult Library::CancelSlip(const std::string& slipId)
 {
-    std::shared_ptr<BorrowingSlip> slip = this->FindSlip(slipId);
+    std::shared_ptr<BorrowingSlip> slip = nullptr;
+    for (const auto& s : this->lList_of_BorrowingSlip)
+    {
+        if (s != nullptr && s->GetID() == slipId)
+        {
+            slip = s;
+            break;
+        }
+    }
+
     if (slip == nullptr)
     {
         return OperationResult::Fail("[LỖI] Không tìm thấy phiếu mượn [" + slipId + "]!");
