@@ -2,7 +2,6 @@
 
 #include "domain/books/ReferenceBook.h"
 
-// TODO(TV3): cài đặt ReferenceBook (prefix "RB", sách độc bản luôn từ chối mượn).
 #include <stdexcept>
 
 ReferenceBook::ReferenceBook(const std::string& id,
@@ -69,4 +68,9 @@ std::vector<std::pair<std::string, std::string>> ReferenceBook::GetDetails() con
     details.emplace_back("Lĩnh vực nghiên cứu", this->sField);
     details.emplace_back("Phân loại", this->ClassifyMessage());
     return details;
+}
+
+std::string ReferenceBook::GetIDPrefix() const
+{
+    return "RB";
 }
