@@ -34,7 +34,6 @@ private:
 
 protected:
     virtual std::string GetIDPrefix() const = 0;
-
     static std::string ValidateAndNormalizeID(const std::string& value, const std::string& prefix);
     static std::string ValidateNonEmptyNoSemicolon(const std::string& value, const std::string& emptyError);
     static DateOnly ValidatePublishDate(const DateOnly& value, const DateOnly& today);
@@ -50,7 +49,8 @@ protected:
 
 public:
     virtual ~Book() = default;
-
+    Book(const Book&) = delete;
+    Book& operator=(const Book&) = delete;
     std::string GetID() const override { return this->sID; }
     std::string GetName() const { return this->sName; }
     std::string GetAuthor() const { return this->sAuthor; }
