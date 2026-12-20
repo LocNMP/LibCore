@@ -6,7 +6,7 @@
 #include "domain/Library.h"
 #include "domain/books/Textbook.h"
 #include "domain/borrowing/BorrowingSlip.h"
-#include "domain/common/DateOnly.h"
+
 #include "domain/events/LibraryEvent.h"
 #include "domain/people/Librarian.h"
 #include "domain/people/Student.h"
