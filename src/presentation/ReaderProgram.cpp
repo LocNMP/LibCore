@@ -5,6 +5,7 @@
 #include "domain/common/DomainUtils.h"
 
 #include <algorithm>
+#include <exception>
 #include <iostream>
 #include <stdexcept>
 
@@ -221,6 +222,22 @@ void ReaderProgram::ClearBookBox()
 
 bool ReaderProgram::ExitSession()
 {
+    // Hỏi xác nhận trước khi thoát: thoát sẽ hủy giỏ chưa gửi và xóa lịch sử hoàn tác,
+    // nên bấm nhầm [E] mà không hỏi thì [U] cũng không cứu lại được.
+    if (!this->bookBox->GetBorrowBooks().empty())
+    {
+        std::cout << "[CẢNH BÁO] Giỏ sách còn " << this->bookBox->GetBorrowBooks().size()
+                  << " cuốn chưa gửi. Đăng xuất sẽ hủy giỏ và trả sách lại kệ!" << std::endl;
+    }
+    std::string answer = DomainUtils::ToUpperUtf8(DomainUtils::Trim(
+        ConsoleHelper::InputLine("[XÁC NHẬN] Bạn có chắc muốn đăng xuất? (Gõ Y để đồng ý, nhấn ENTER để ở lại): ")
+    ));
+    if (answer != "Y")
+    {
+        std::cout << "[HỆ THỐNG] Đã hủy đăng xuất, tiếp tục phiên làm việc." << std::endl;
+        return false;
+    }
+
     bool hadBooks = !this->bookBox->GetBorrowBooks().empty();
     // Luôn làm mới giỏ khi thoát: trả sách về kệ (nếu có) và xóa sạch lịch sử hoàn tác.
     this->bookBox->ReaderReset();
@@ -262,16 +279,26 @@ void ReaderProgram::Run()
             ConsoleHelper::InputLine("[HỆ THỐNG] Hãy nhập phím tắt tương ứng: ")
         ));
 
-        if (input == "F") SearchBook();
-        else if (input == "A") AddBookToSlip();
-        else if (input == "R") RemoveBookFromSlip();
-        else if (input == "U") UndoLastCartAction();
-        else if (input == "V") DisplayBookBox();
-        else if (input == "S") SaveSlip();
-        else if (input == "C") ClearBookBox();
-        else if (DomainUtils::StartsWith(input, "H")) ShowHistory(input);
-        else if (input == "M") DisplayGuideMenu();
-        else if (input == "E") exitFlag = ExitSession();
-        else std::cout << "[LỖI] Phím tắt không hợp lệ! Hãy bấm [M] để xem hướng dẫn." << std::endl;
+        // Domain ném ngoại lệ khi gặp lỗi không lường trước: bắt tại đây để in thông báo và
+        // giữ phiên độc giả chạy tiếp, thay vì để lỗi thoát ra main() làm dừng cả chương trình.
+        try
+        {
+            if (input == "F") SearchBook();
+            else if (input == "A") AddBookToSlip();
+            else if (input == "R") RemoveBookFromSlip();
+            else if (input == "U") UndoLastCartAction();
+            else if (input == "V") DisplayBookBox();
+            else if (input == "S") SaveSlip();
+            else if (input == "C") ClearBookBox();
+            else if (DomainUtils::StartsWith(input, "H")) ShowHistory(input);
+            else if (input == "M") DisplayGuideMenu();
+            else if (input == "E") exitFlag = ExitSession();
+            else std::cout << "[LỖI] Phím tắt không hợp lệ! Hãy bấm [M] để xem hướng dẫn." << std::endl;
+        }
+        catch (const std::exception& ex)
+        {
+            std::cout << "[LỖI] Thao tác không thực hiện được: " << ex.what() << std::endl;
+            std::cout << "[HỆ THỐNG] Nhấn [V] để kiểm tra lại giỏ sách hiện tại." << std::endl;
+        }
     }
 }
