@@ -2,7 +2,7 @@
 
 #include "domain/books/Thesis.h"
 #include "domain/people/Reader.h"
-// TODO(TV3): cài đặt Thesis (prefix "TH", CanBorrowBy theo chuyên ngành qua Reader::IsEligibleForThesis).
+
 Thesis::Thesis(const std::string& id,
                const std::string& name,
                const std::string& author,
@@ -62,4 +62,9 @@ std::vector<std::pair<std::string, std::string>> Thesis::GetDetails() const
     details.emplace_back("Giảng viên hướng dẫn", this->sAdvisor);
     details.emplace_back("Bậc đào tạo", this->sDegree);
     return details;
+}
+
+std::string Thesis::GetIDPrefix() const
+{
+    return "TH";
 }
