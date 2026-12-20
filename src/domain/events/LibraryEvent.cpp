@@ -1,4 +1,7 @@
+// Phụ trách: TV6 (YC3 - Thông báo sự kiện nghiệp vụ)
+
 #include "domain/events/LibraryEvent.h"
+
 #include "domain/common/DomainUtils.h"
 
 #include <stdexcept>
@@ -13,7 +16,7 @@ std::string ToString(LibraryEventType type)
         case LibraryEventType::PenaltyCollected: return "PENALTY_COLLECTED";
         case LibraryEventType::SlipCancelled:    return "SLIP_CANCELLED";
     }
-    return "UNKNOWN";
+    throw std::invalid_argument("Loại sự kiện không xác định!");
 }
 
 LibraryEvent::LibraryEvent(LibraryEventType type,
@@ -27,17 +30,21 @@ LibraryEvent::LibraryEvent(LibraryEventType type,
       sReferenceId(DomainUtils::Trim(referenceId)),
       lAmount(amount)
 {
-    if (DomainUtils::IsNullOrWhiteSpace(this->sRecipientId))
+    if (type < LibraryEventType::SlipSubmitted || type > LibraryEventType::SlipCancelled)
     {
-        throw std::invalid_argument("Mã độc giả nhận thông báo (recipientId) không được để trống!");
+        throw std::invalid_argument("Loại sự kiện không xác định!");
     }
-    if (DomainUtils::IsNullOrWhiteSpace(this->sReferenceId))
+    if (DomainUtils::IsNullOrWhiteSpace(recipientId))
     {
-        throw std::invalid_argument("Mã tham chiếu (referenceId) không được để trống!");
+        throw std::invalid_argument("Mã người nhận thông báo không được để trống!");
     }
-    if (this->lAmount < 0)
+    if (DomainUtils::IsNullOrWhiteSpace(referenceId))
     {
-        throw std::invalid_argument("Số tiền trong sự kiện (amount) không được âm!");
+        throw std::invalid_argument("Mã tham chiếu của sự kiện không được để trống!");
+    }
+    if (amount < 0)
+    {
+        throw std::invalid_argument("Số tiền của sự kiện không được âm!");
     }
 }
 
