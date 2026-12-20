@@ -1,3 +1,6 @@
+// Phụ trách: TV6
+// Composition Root DUY NHẤT: nối SystemClock + CsvStorage + ConsoleNotifier vào Library.
+
 #include "domain/common/DomainUtils.h"
 #include "domain/Library.h"
 #include "infrastructure/ConsoleNotifier.h"
@@ -16,19 +19,11 @@ namespace
 {
     const std::string LibraryName = "Thư viện Trường Đại học Công Nghệ Kỹ thuật TP.HCM";
 
-    // RAII guard: đảm bảo luôn gọi storage.Save(library) kể cả khi có ngoại lệ unwinding main().
+    // RAII guard guaranteeing persistence save even if an exception unwinds main().
     struct AutoSaveGuard
     {
         const Library& library;
         IStorage& storage;
-
-        AutoSaveGuard(const Library& lib, IStorage& st)
-            : library(lib), storage(st)
-        {
-        }
-
-        AutoSaveGuard(const AutoSaveGuard&) = delete;
-        AutoSaveGuard& operator=(const AutoSaveGuard&) = delete;
 
         ~AutoSaveGuard()
         {
@@ -79,16 +74,17 @@ namespace
     }
 }
 
-// Composition Root DUY NHẤT: nối SystemClock + CsvStorage + ConsoleNotifier vào Library.
+// Composition Root: wires Infrastructure (SystemClock, CsvStorage, ConsoleNotifier) into Domain Core (Library).
 int main()
 {
     ConsolePlatform::InitUtf8Console();
 
     SystemClock systemClock;
     CsvStorage csvStorage(".");
-    ConsoleNotifier notifier; // Khai báo TRƯỚC lib để sống lâu hơn lib
+    // Khai báo TRƯỚC lib: biến cục bộ hủy theo thứ tự ngược, nên notifier sống lâu hơn lib
+    // và Library không bao giờ giữ con trỏ quan sát tới một listener đã bị hủy.
+    ConsoleNotifier consoleNotifier;
     Library lib(LibraryName, systemClock);
-    lib.AddNotificationListener(&notifier);
 
     std::cout << "[HỆ THỐNG] Đang tải dữ liệu từ hệ thống...\n\n";
     try
@@ -103,15 +99,12 @@ int main()
         return 1;
     }
 
-    int fixedCount = lib.AdjustBookStatusWhenInterupted();
-    if (fixedCount > 0)
-    {
-        std::cout << "[HỆ THỐNG] Đã tự động khôi phục " << fixedCount
-                  << " cuốn sách bị kẹt trạng thái Reserved về Available." << std::endl;
-    }
+    lib.AdjustBookStatusWhenInterupted();
+    // Đăng ký kênh thông báo sau khi nạp dữ liệu: dữ liệu cũ không phát lại sự kiện.
+    lib.AddNotificationListener(&consoleNotifier);
 
     {
-        AutoSaveGuard saveGuard(lib, csvStorage);
+        AutoSaveGuard saveGuard{ lib, csvStorage };
         try
         {
             bool isRunning = true;
@@ -128,11 +121,6 @@ int main()
                 std::string choice = DomainUtils::ToUpperUtf8(DomainUtils::Trim(
                     ConsoleHelper::InputLine("[HỆ THỐNG] Hãy chọn: ")
                 ));
-
-                if (std::cin.eof())
-                {
-                    break;
-                }
 
                 if (choice == "1") LoginAsReader(lib);
                 else if (choice == "2") LoginAsLibrarian(lib);
