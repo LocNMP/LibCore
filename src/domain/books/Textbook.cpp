@@ -1,7 +1,7 @@
 // Phụ trách: TV3
 
 #include "domain/books/Textbook.h"
-// TODO(TV3): cài đặt Textbook (prefix "TB", phạt quá hạn, CSV, chi tiết).
+
 Textbook::Textbook(const std::string& id,
                    const std::string& name,
                    const std::string& author,
@@ -37,4 +37,9 @@ std::vector<std::pair<std::string, std::string>> Textbook::GetDetails() const
     auto details = Book::GetDetails();
     details.emplace_back("Môn học", this->sSubject);
     return details;
+}
+
+std::string Textbook::GetIDPrefix() const
+{
+    return "TB";
 }
