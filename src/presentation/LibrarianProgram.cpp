@@ -1,13 +1,17 @@
-#include "LibrarianProgram.h"
-#include "ConsoleHelper.h"
-#include "domain/books/ReferenceBook.h"
-#include "domain/books/Textbook.h"
-#include "domain/books/Thesis.h"
+// Phụ trách: TV6
+
+#include "presentation/LibrarianProgram.h"
+#include "presentation/ConsoleHelper.h"
 #include "domain/common/DomainUtils.h"
 #include "domain/people/Lecturer.h"
+#include "domain/books/ReferenceBook.h"
 #include "domain/people/Student.h"
+#include "domain/books/Textbook.h"
+#include "domain/books/Thesis.h"
+#include "domain/report/ReportExporter.h"
 
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -122,6 +126,7 @@ void LibrarianProgram::HandOverBookAtCounter()
     std::string input = ConsoleHelper::ChooseOption("[INPUT] Nhập lựa chọn của bạn: ", { "1", "2", "3" });
     if (input == "1")
     {
+        // Đi qua Library để Domain phát sự kiện SLIP_HANDED_OVER (YC3).
         OperationResult res = this->library.HandoverSlip(chosenSlip->GetID(), this->user);
         std::cout << res.message << std::endl;
         if (!res.success)
@@ -163,6 +168,8 @@ void LibrarianProgram::ProcessBookReturn()
     );
     auto chosenSlip = slips[static_cast<size_t>(index - 1)];
 
+    // Ghi nhận tình trạng từng cuốn trước, chỉ áp dụng lên sách sau khi Domain xử lý trả thành công.
+    std::vector<BookStatus> newStatuses;
     for (Book* book : chosenSlip->GetBorrowBooks())
     {
         std::cout << "[XÁC NHẬN] Tình trạng cuốn [" << book->GetID() << "] " << book->GetName() << "\n"
@@ -170,31 +177,39 @@ void LibrarianProgram::ProcessBookReturn()
         std::string condition = ConsoleHelper::ChooseOption("[INPUT] Chọn tình trạng sách khi trả: ", { "1", "2", "3" });
         if (condition == "2")
         {
-            book->ChangeStatus(BookStatus::Damaged);
+            newStatuses.push_back(BookStatus::Damaged);
             damagedCount++;
         }
         else if (condition == "3")
         {
-            book->ChangeStatus(BookStatus::Lost);
+            newStatuses.push_back(BookStatus::Lost);
             lostCount++;
         }
         else
         {
-            book->ChangeStatus(BookStatus::Available);
+            newStatuses.push_back(BookStatus::Available);
         }
     }
 
+    // Đi qua Library để Domain phát sự kiện SLIP_RETURNED (YC3).
     OperationResult res = this->library.ReturnSlip(chosenSlip->GetID(), damagedCount, lostCount);
-    std::cout << res.message << std::endl;
-    if (res.success)
+    if (!res.success)
     {
-        if (chosenSlip->GetTotalFine() > 0)
-        {
-            std::cout << "[HỆ THỐNG] Tiền phạt quá hạn: " << DomainUtils::FormatNumber(chosenSlip->GetTotalFine()) << " VNĐ" << std::endl;
-        }
-        std::cout << "[HỆ THỐNG] Tổng nợ hiện tại của độc giả: "
-                  << DomainUtils::FormatNumber(chosenSlip->GetBorrower()->GetTotalDebt()) << " VNĐ" << std::endl;
+        std::cout << res.message << std::endl;
+        return;
     }
+    const std::vector<Book*>& books = chosenSlip->GetBorrowBooks();
+    for (size_t i = 0; i < books.size(); ++i)
+    {
+        books[i]->ChangeStatus(newStatuses[i]);
+    }
+    std::cout << "[THÀNH CÔNG] Đã tiếp nhận trả sách và cập nhật trạng thái sách!" << std::endl;
+    if (chosenSlip->GetTotalFine() > 0)
+    {
+        std::cout << "[HỆ THỐNG] Tiền phạt quá hạn: " << DomainUtils::FormatNumber(chosenSlip->GetTotalFine()) << " VNĐ" << std::endl;
+    }
+    std::cout << "[HỆ THỐNG] Tổng nợ hiện tại của độc giả: "
+              << DomainUtils::FormatNumber(chosenSlip->GetBorrower()->GetTotalDebt()) << " VNĐ" << std::endl;
 }
 
 void LibrarianProgram::CollectBookPenalty()
@@ -546,10 +561,14 @@ void LibrarianProgram::CreateCounterSlip()
             else
             {
                 std::cout << sendRes.message << std::endl;
-                OperationResult handoverRes = this->library.HandoverSlip(slip->GetID(), this->user);
-                std::cout << handoverRes.message << std::endl;
-                if (!handoverRes.success)
+                OperationResult handRes = this->library.HandoverSlip(slip->GetID(), this->user);
+                if (handRes.success)
                 {
+                    std::cout << "[THÀNH CÔNG] Đã tạo phiếu và giao sách tại quầy!" << std::endl;
+                }
+                else
+                {
+                    std::cout << handRes.message << std::endl;
                     std::cout << "[HỆ THỐNG] Phiếu #" << slip->GetID()
                               << " đã được lưu ở trạng thái chờ nhận sách, có thể giao lại ở mục [1]." << std::endl;
                 }
@@ -564,4 +583,114 @@ void LibrarianProgram::CreateCounterSlip()
         }
         else
         {
-            std::cout << "[LỖI] Phím tắt không hợp
+            std::cout << "[LỖI] Phím tắt không hợp lệ!" << std::endl;
+        }
+
+        if (!exit) std::cout << std::endl;
+    }
+}
+
+void LibrarianProgram::ExportReport()
+{
+    PlainTextReportFormatter plainText;
+    CsvReportFormatter csv;
+    MarkdownReportFormatter markdown;
+    const std::vector<const IReportFormatter*> formatters = { &plainText, &csv, &markdown };
+
+    std::cout << "[HỆ THỐNG] CHỌN ĐỊNH DẠNG BÁO CÁO:\n";
+    for (size_t i = 0; i < formatters.size(); ++i)
+    {
+        std::cout << " [" << (i + 1) << "]: " << formatters[i]->GetFormatName()
+                  << " (" << formatters[i]->GetFileExtension() << ")\n";
+    }
+    std::cout << std::endl;
+
+    int choice = ConsoleHelper::ChooseIndex(
+        "[INPUT] Nhập lựa chọn (1 đến " + std::to_string(formatters.size()) + "): ",
+        static_cast<int>(formatters.size())
+    );
+    const IReportFormatter& formatter = *formatters[static_cast<size_t>(choice - 1)];
+
+    std::string content;
+    OperationResult res = ReportExporter::Export(this->library, *this->user, formatter, content);
+    std::cout << res.message << std::endl;
+    if (!res.success) return;
+
+    std::cout << "\n" << content << std::endl;
+
+    std::cout << "[HỆ THỐNG] Bạn có muốn lưu báo cáo ra file không? (Gõ Y để lưu, nhấn ENTER để bỏ qua): ";
+    if (DomainUtils::ToUpperUtf8(DomainUtils::Trim(ConsoleHelper::ReadConsoleLine())) != "Y") return;
+
+    DateOnly today = this->library.GetClock().Today();
+    std::string fileName = "BaoCao_" + DomainUtils::ZeroPad(today.GetYear(), 4) +
+                           DomainUtils::ZeroPad(today.GetMonth(), 2) +
+                           DomainUtils::ZeroPad(today.GetDay(), 2) + formatter.GetFileExtension();
+    std::ofstream file(fileName, std::ios::binary);
+    if (!file)
+    {
+        std::cout << "[LỖI] Không thể tạo file " << fileName << "!" << std::endl;
+        return;
+    }
+    file << content;
+    std::cout << "[THÀNH CÔNG] Đã lưu báo cáo vào file " << fileName << std::endl;
+}
+
+void LibrarianProgram::DisplayGuideMenu() const
+{
+    std::string title = "========== BẢNG HƯỚNG DẪN SỬ DỤNG PHÍM TẮT ==========";
+    std::cout << title << "\n\n"
+              << " [1]: Bàn giao sách tại quầy.\n [2]: Tiếp nhận trả sách.\n [3]: Thu tiền phạt.\n"
+              << " [4]: Quản lý độc giả.\n [5]: Quản lý kho sách.\n [6]: Tạo phiếu mượn tại quầy.\n"
+              << " [7]: Xuất báo cáo vận hành (Plain Text / CSV / Markdown).\n"
+              << " [I]: Xem thông tin người dùng.\n [H]: Mở bảng hướng dẫn sử dụng phím tắt.\n"
+              << " [E]: Đăng xuất, quay lại màn hình chính.\n\n"
+              << std::string(static_cast<size_t>(DomainUtils::Utf8Length(title)), '=') << std::endl;
+}
+
+void LibrarianProgram::Run()
+{
+    bool isRunning = true;
+
+    std::string welcomeTitle = "========== CHÀO MỪNG ĐẾN VỚI " + DomainUtils::ToUpperUtf8(this->library.GetName()) + "! ==========";
+    std::string infoTitle = " THÔNG TIN CỦA THỦ THƯ ";
+    int left = std::max(0, (DomainUtils::Utf8Length(welcomeTitle) - DomainUtils::Utf8Length(infoTitle)) / 2);
+    int right = std::max(0, DomainUtils::Utf8Length(welcomeTitle) - DomainUtils::Utf8Length(infoTitle) - left);
+
+    std::cout << welcomeTitle << "\n\n"
+              << std::string(static_cast<size_t>(left), '-') << infoTitle << std::string(static_cast<size_t>(right), '-') << "\n\n";
+    ConsoleHelper::PrintPersonDetails(*this->user);
+    std::cout << std::endl;
+    DisplayGuideMenu();
+
+    while (isRunning)
+    {
+        std::cout << std::endl;
+        std::string input = DomainUtils::ToUpperUtf8(DomainUtils::Trim(
+            ConsoleHelper::InputLine("[HỆ THỐNG] Hãy nhập phím tắt tương ứng: ")
+        ));
+
+        bool isTask = (input == "1" || input == "2" || input == "3" || input == "4" || input == "5" || input == "6" || input == "7");
+        if (isTask && !this->user->CheckOnDuty(this->library.GetClock()))
+        {
+            std::cout << "[TỪ CHỐI] Thủ thư [" << this->user->GetID() << "] đã hết ca trực ("
+                      << this->user->GetWorkShift().GetShiftInfo() << "), tự động đăng xuất!" << std::endl;
+            break;
+        }
+
+        if (input == "1") HandOverBookAtCounter();
+        else if (input == "2") ProcessBookReturn();
+        else if (input == "3") CollectBookPenalty();
+        else if (input == "4") ReaderService();
+        else if (input == "5") BookService();
+        else if (input == "6") CreateCounterSlip();
+        else if (input == "7") ExportReport();
+        else if (input == "I") ConsoleHelper::PrintPersonDetails(*this->user);
+        else if (input == "H") DisplayGuideMenu();
+        else if (input == "E")
+        {
+            std::cout << "[HỆ THỐNG] Đã đăng xuất!" << std::endl;
+            isRunning = false;
+        }
+        else std::cout << "[LỖI] Phím tắt không hợp lệ! Hãy bấm [H] để xem hướng dẫn." << std::endl;
+    }
+}
