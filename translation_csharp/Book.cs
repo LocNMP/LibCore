@@ -1,5 +1,4 @@
 // Phụ trách: TV3
-// TODO(TV3): dịch lớp trừu tượng Book, giữ nguyên invariant và hợp đồng public.
 
 using System;
 using System.Collections.Generic;
@@ -91,4 +90,3 @@ namespace ManageUniversityLibrary.Domain
         public virtual List<string> GetSearchKeys() => new List<string> { ID, Name, Author, Location };
     }
 }
-
