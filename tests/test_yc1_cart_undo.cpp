@@ -3,10 +3,12 @@
 #include "TestFramework.h"
 #include "TestSuites.h"
 
+#include "domain/Library.h"
 #include "domain/books/Textbook.h"
 #include "domain/borrowing/BorrowingSlip.h"
 #include "domain/people/Student.h"
 #include "domain/time/DateTime.h"
+#include "fakes/FakeClock.h"
 
 #include <cstddef>
 #include <memory>
@@ -15,7 +17,7 @@
 
 // YC1 - Hoàn tác giỏ đặt trước (checklist 7.2 trong TV4-LocNMP.md): hoàn tác thêm, hoàn tác bỏ (chèn đúng
 // vị trí cũ), từ chối khi sách đã bị độc giả khác đặt hoặc hết hạn mức, lịch sử rỗng, nhiều bước,
-// lịch sử bị xóa sau ReaderReset. Quyết định thiết kế đã chọn: hoàn tác Remove bị từ chối thì GIỮ bước đó.
+// lịch sử bị xóa sau ReaderReset và sau SendToLibrary. Quyết định thiết kế đã chọn: hoàn tác Remove bị từ chối thì GIỮ bước đó.
 
 namespace {
     const std::string VALID_PHONE = "0912345678";
@@ -224,12 +226,42 @@ namespace {
         CHECK(shelf[1]->GetStatus() == BookStatus::Available);
     }
 
-    // TODO(TV4): "Sau SendToLibrary -> CanUndoCartAction() = false, UndoLastCartAction() trả Fail".
-    //   Chưa viết được vì cần Library (TV2, Library.cpp còn stub) và FakeClock (TV5, tests/fakes/FakeClock.h
-    //   chưa có lớp). Khi có: tạo phiếu bằng std::make_shared<BorrowingSlip>(&reader) (SendToLibrary gọi
-    //   shared_from_this()), thêm 1 sách, gọi SendToLibrary(lib, SlipStatus::WaitingForPickup), rồi kiểm tra
-    //   CanUndoCartAction() == false và UndoLastCartAction() trả "[LỖI] Phiếu đã gửi lên thư viện, không thể
-    //   hoàn tác thao tác giỏ!".
+    void TestSendToLibraryBlocksUndo() {
+        // Sách và độc giả khai báo TRƯỚC lib: lib bị hủy trước, nên phiếu nằm trong lib
+        // không bao giờ giữ Book*/Reader* trỏ vào đối tượng đã chết (R13).
+        auto shelf = MakeShelf(2);
+        Book* a = shelf[0].get();
+        Book* b = shelf[1].get();
+        Student st = MakeStudent("9");
+        FakeClock clock(DateOnly(2026, 1, 1), TimeOnly(9, 0));   // clock trước lib: lib giữ const IClock&
+        Library lib("Thu vien YC1", clock);
+
+        // SendToLibrary gọi shared_from_this() -> phiếu bắt buộc nằm trong shared_ptr.
+        auto slip = std::make_shared<BorrowingSlip>(&st);
+        *slip += a;
+        *slip += b;
+        *slip -= 2;                                      // giỏ [A], lịch sử còn 3 bước
+        CHECK(slip->CanUndoCartAction());                // trước khi gửi: VẪN hoàn tác được
+
+        CHECK(slip->SendToLibrary(lib, SlipStatus::WaitingForPickup).success);
+
+        CHECK(!slip->CanUndoCartAction());
+        const OperationResult r = slip->UndoLastCartAction();
+        CHECK(!r.success);
+        // Khớp đúng câu [LỖI] (không phải "Không còn thao tác..."): chứng minh kiểm tra trạng thái đi trước.
+        CHECK(r.message == "[LỖI] Phiếu đã gửi lên thư viện, không thể hoàn tác thao tác giỏ!");
+
+        // Giỏ, sách và hạn mức không đổi.
+        CHECK(slip->GetBorrowBooks().size() == 1u);
+        CHECK(slip->GetBorrowBooks()[0] == a);
+        CHECK(a->GetStatus() == BookStatus::Reserved);
+        CHECK(b->GetStatus() == BookStatus::Available);
+        CHECK(st.GetCurrBorrowAmount() == 1);
+
+        // Phiếu đã rời trạng thái Draft nên cũng không thêm sách được nữa.
+        CHECK(!slip->AddBook(b).success);
+        CHECK(!slip->CanUndoCartAction());
+    }
 }
 
 void TestCartUndoYC1() {
@@ -240,4 +272,5 @@ void TestCartUndoYC1() {
     TestUndoWithEmptyHistory();
     TestUndoManyStepsBackToStart();
     TestReaderResetClearsHistory();
+    TestSendToLibraryBlocksUndo();
 }
