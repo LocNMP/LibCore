@@ -97,6 +97,24 @@ add_executable(lifetime_log_demo
 target_link_libraries(lifetime_log_demo PRIVATE domain_core)
 apply_strict_warnings(lifetime_log_demo)
 
+# 6. Giao diện web (tùy chọn): chương trình riêng, dùng chung domain_core và infrastructure với bản console.
+add_executable(Library_Web
+    src/web/HttpServer.cpp
+    src/web/Json.cpp
+    src/web/WebApp.cpp
+    src/web/WebAppCart.cpp
+    src/web/WebAppLibrarian.cpp
+    src/web/WebJson.cpp
+    src/web/WebNotifier.cpp
+    src/web/web_main.cpp
+)
+target_compile_definitions(Library_Web PRIVATE LIBRARY_WEB_DIR="${CMAKE_SOURCE_DIR}/web")
+target_link_libraries(Library_Web PRIVATE infrastructure domain_core)
+if(WIN32)
+    target_link_libraries(Library_Web PRIVATE ws2_32)
+endif()
+apply_strict_warnings(Library_Web)
+
 enable_testing()
 add_test(NAME DomainUnitTests COMMAND unit_tests)
 add_test(NAME LifetimeLogDemo COMMAND lifetime_log_demo)
