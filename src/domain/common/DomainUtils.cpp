@@ -1,8 +1,3 @@
-// Phụ trách: TV2
-
-
-
-// TODO(TV2): cài đặt các hàm xử lý chuỗi UTF-8 thuần C++17 (không dùng <windows.h>).
 
 
 // Phụ trách: TV2
