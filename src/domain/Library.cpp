@@ -9,4 +9,3 @@
 //   - RemoveBook: từ chối nếu sách còn nằm trong bất kỳ phiếu nào (chống dangling Book*).
 //   - RemoveReader: chỉ khi hết nợ, hết sách đang mượn; xóa phiếu của độc giả TRƯỚC rồi mới hủy Reader.
 //   - AdjustBookStatusWhenInterupted: phục hồi sách Reserved bị treo khi chương trình tắt giữa chừng.
-
