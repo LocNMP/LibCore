@@ -1,6 +1,15 @@
 // Phụ trách: TV5
-// TODO(TV5): dịch interface IClock (Today(), Now()).
+
+using System;
 
 namespace ManageUniversityLibrary.Domain
 {
+    /// <summary>
+    /// External time dependency interface (C# equivalent of C++17 domain/IClock.h).
+    /// </summary>
+    public interface IClock
+    {
+        DateOnly Today();
+        TimeOnly Now();
+    }
 }
