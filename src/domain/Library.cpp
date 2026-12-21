@@ -1,6 +1,6 @@
 // Phụ trách: TV2 (MC2 - Vòng đời, sở hữu & RAII) - Maintainer của Library
 
-#include "domain/Library.h"
+
 
 // TODO(TV2): cài đặt nhóm [TV2] trong Library.h:
 //   - Constructor, NormalizeKey, Find*, AddSlip (gọi NotifyEvent SLIP_SUBMITTED của TV6), GetAllWaitingForPickupSlip,
@@ -13,105 +13,55 @@
 
 
 
-// Phụ trách: TV2 (MC2 - Vòng đời, sở hữu & RAII) - Maintainer của Library
-
+#include "domain/Library.h"
+#include "domain/common/DomainUtils.h"
+#include "domain/events/LibraryEvent.h"
 
 #include <algorithm>
-#include <cctype>
 #include <stdexcept>
-#include <unordered_set>
-#include <utility>
-
-namespace
-{
-    std::string Trim(const std::string& text)
-    {
-        auto start = std::find_if_not(text.begin(), text.end(), [](unsigned char ch) {
-            return std::isspace(ch);
-        });
-        auto end = std::find_if_not(text.rbegin(), text.rend(), [](unsigned char ch) {
-            return std::isspace(ch);
-        }).base();
-
-        if (start >= end)
-        {
-            return "";
-        }
-        return std::string(start, end);
-    }
-}
-
-// ===================== Private Helpers =====================
 
 std::string Library::NormalizeKey(const std::string& id)
 {
-    std::string key = Trim(id);
-    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::toupper(ch));
-    });
-    return key;
+    return DomainUtils::Trim(DomainUtils::ToUpperUtf8(id));
 }
-
-// ===================== Constructor =====================
 
 Library::Library(const std::string& name, const IClock& clockRef)
-    : sName(Trim(name)), clock(clockRef)
+    : sName(name), clock(clockRef)
 {
-    if (this->sName.empty())
+    if (DomainUtils::IsNullOrWhiteSpace(name))
     {
-        throw std::invalid_argument("Library name must not be blank.");
+        throw std::invalid_argument("Tên thư viện không được để trống!");
     }
 }
-
-// ===================== Tra cứu theo mã =====================
 
 Book* Library::FindBook(const std::string& id) const
 {
-    const std::string key = NormalizeKey(id);
-    if (key.empty())
-    {
-        return nullptr;
-    }
-
-    auto it = this->dBookStorage.find(key);
+    if (DomainUtils::IsNullOrWhiteSpace(id)) return nullptr;
+    auto it = this->dBookStorage.find(NormalizeKey(id));
     return (it != this->dBookStorage.end()) ? it->second.get() : nullptr;
 }
 
 Reader* Library::FindReader(const std::string& id) const
 {
-    const std::string key = NormalizeKey(id);
-    if (key.empty())
-    {
-        return nullptr;
-    }
-
-    auto it = this->dList_of_Reader.find(key);
+    if (DomainUtils::IsNullOrWhiteSpace(id)) return nullptr;
+    auto it = this->dList_of_Reader.find(NormalizeKey(id));
     return (it != this->dList_of_Reader.end()) ? it->second.get() : nullptr;
 }
 
 Librarian* Library::FindLibrarian(const std::string& id) const
 {
-    const std::string key = NormalizeKey(id);
-    if (key.empty())
-    {
-        return nullptr;
-    }
-
-    auto it = this->dList_of_Librarian.find(key);
+    if (DomainUtils::IsNullOrWhiteSpace(id)) return nullptr;
+    auto it = this->dList_of_Librarian.find(NormalizeKey(id));
     return (it != this->dList_of_Librarian.end()) ? it->second.get() : nullptr;
 }
 
 std::shared_ptr<BorrowingSlip> Library::FindSlip(const std::string& slipId) const
 {
-    const std::string key = NormalizeKey(slipId);
-    if (key.empty())
-    {
-        return nullptr;
-    }
-
+    if (DomainUtils::IsNullOrWhiteSpace(slipId)) return nullptr;
+    std::string target = NormalizeKey(slipId);
     for (const auto& slip : this->lList_of_BorrowingSlip)
     {
-        if (slip && NormalizeKey(slip->GetID()) == key)
+        if (NormalizeKey(slip->GetID()) == target)
         {
             return slip;
         }
@@ -119,307 +69,267 @@ std::shared_ptr<BorrowingSlip> Library::FindSlip(const std::string& slipId) cons
     return nullptr;
 }
 
-// ===================== Quản lý phiếu mượn =====================
-
 void Library::AddSlip(std::shared_ptr<BorrowingSlip> slip)
 {
-    if (!slip)
+    if (slip == nullptr || slip->GetBorrowBooks().empty()) return;
+
+    for (const auto& existing : this->lList_of_BorrowingSlip)
     {
-        return;
+        if (existing == slip) return;
     }
 
-    const std::string slipKey = NormalizeKey(slip->GetID());
-    if (slipKey.empty() || FindSlip(slipKey) != nullptr)
+    bool isNewSubmission = false;
+    if (slip->GetID() == "[DRAFT]")
     {
-        return;
+        int nextNumber = static_cast<int>(this->lList_of_BorrowingSlip.size()) + 1;
+        while (this->FindSlip("SLIP" + std::to_string(nextNumber)) != nullptr)
+        {
+            nextNumber++;
+        }
+        slip->SetID(std::to_string(nextNumber));
+        isNewSubmission = true;
     }
 
-    this->lList_of_BorrowingSlip.push_back(slip);
+    // Chỉ phiếu vừa được độc giả gửi lên mới phát SLIP_SUBMITTED;
+    // phiếu nạp lại từ CSV (đã có mã) thì không phát lại sự kiện cũ.
+    std::string borrowerId = slip->GetBorrower()->GetID();
+    std::string slipId = slip->GetID();
+    this->lList_of_BorrowingSlip.push_back(std::move(slip));
 
-    // Phát sự kiện SlipSubmitted khi phiếu ở trạng thái chờ nhận (tránh bắn nhầm khi load lịch sử)
-    if (slip->GetStatus() == SlipStatus::WaitingForPickup && slip->GetBorrower() != nullptr)
+    if (isNewSubmission)
     {
-        LibraryEvent event(
-            LibraryEventType::SlipSubmitted,
-            this->clock.Today(),
-            slip->GetBorrower()->GetID(),
-            slip->GetID(),
-            0);
-        NotifyEvent(event);
+        this->NotifyEvent(LibraryEvent(LibraryEventType::SlipSubmitted, this->clock.Today(), borrowerId, slipId));
     }
 }
 
 std::vector<std::shared_ptr<BorrowingSlip>> Library::GetAllWaitingForPickupSlip() const
 {
-    std::vector<std::shared_ptr<BorrowingSlip>> result;
+    std::vector<std::shared_ptr<BorrowingSlip>> slips;
     for (const auto& slip : this->lList_of_BorrowingSlip)
     {
-        if (slip && slip->GetStatus() == SlipStatus::WaitingForPickup)
+        if (slip->GetStatus() == SlipStatus::WaitingForPickup)
         {
-            result.push_back(slip);
+            slips.push_back(slip);
         }
     }
-    return result;
+    return slips;
 }
 
 std::vector<std::shared_ptr<BorrowingSlip>> Library::GetIndividualWaitingForPickupSlips(const std::string& readerId) const
 {
-    std::vector<std::shared_ptr<BorrowingSlip>> result;
-    const std::string targetKey = NormalizeKey(readerId);
-    if (targetKey.empty())
-    {
-        return result;
-    }
-
+    if (DomainUtils::IsNullOrWhiteSpace(readerId)) return {};
+    std::string targetId = NormalizeKey(readerId);
+    std::vector<std::shared_ptr<BorrowingSlip>> slips;
     for (const auto& slip : this->lList_of_BorrowingSlip)
     {
-        if (slip &&
-            slip->GetBorrower() != nullptr &&
-            NormalizeKey(slip->GetBorrower()->GetID()) == targetKey &&
-            slip->GetStatus() == SlipStatus::WaitingForPickup)
+        if (slip->GetBorrower()->GetID() == targetId && slip->GetStatus() == SlipStatus::WaitingForPickup)
         {
-            result.push_back(slip);
+            slips.push_back(slip);
         }
     }
-    return result;
+    return slips;
 }
 
 std::vector<std::shared_ptr<BorrowingSlip>> Library::GetIndividualActiveSlips(const std::string& readerId) const
 {
-    std::vector<std::shared_ptr<BorrowingSlip>> result;
-    const std::string targetKey = NormalizeKey(readerId);
-    if (targetKey.empty())
-    {
-        return result;
-    }
-
+    if (DomainUtils::IsNullOrWhiteSpace(readerId)) return {};
+    std::string targetId = NormalizeKey(readerId);
+    std::vector<std::shared_ptr<BorrowingSlip>> slips;
     for (const auto& slip : this->lList_of_BorrowingSlip)
     {
-        if (slip &&
-            slip->GetBorrower() != nullptr &&
-            NormalizeKey(slip->GetBorrower()->GetID()) == targetKey &&
-            slip->GetStatus() == SlipStatus::Borrowing)
+        if (slip->GetBorrower()->GetID() == targetId && slip->GetStatus() == SlipStatus::Borrowing)
         {
-            result.push_back(slip);
+            slips.push_back(slip);
         }
     }
-    return result;
+    return slips;
 }
 
 std::vector<std::shared_ptr<BorrowingSlip>> Library::GetReaderHistory(const std::string& readerId, int limit) const
 {
-    std::vector<std::shared_ptr<BorrowingSlip>> result;
-    const std::string targetKey = NormalizeKey(readerId);
-    if (targetKey.empty() || limit <= 0)
+    if (DomainUtils::IsNullOrWhiteSpace(readerId) || limit <= 0) return {};
+    std::string targetId = NormalizeKey(readerId);
+    std::vector<std::shared_ptr<BorrowingSlip>> slips;
+    for (int i = static_cast<int>(this->lList_of_BorrowingSlip.size()) - 1; i >= 0; i--)
     {
-        return result;
-    }
-
-    // Duyệt ngược để lấy các phiếu mới nhất trước
-    for (auto it = this->lList_of_BorrowingSlip.rbegin();
-         it != this->lList_of_BorrowingSlip.rend() && static_cast<int>(result.size()) < limit;
-         ++it)
-    {
-        const auto& slip = *it;
-        if (slip &&
-            slip->GetBorrower() != nullptr &&
-            NormalizeKey(slip->GetBorrower()->GetID()) == targetKey)
+        if (this->lList_of_BorrowingSlip[static_cast<size_t>(i)]->GetBorrower()->GetID() == targetId)
         {
-            result.push_back(slip);
+            slips.push_back(this->lList_of_BorrowingSlip[static_cast<size_t>(i)]);
+            limit--;
+            if (limit <= 0) break;
         }
     }
-    return result;
+    return slips;
 }
-
-// ===================== Thêm / Xóa thực thể (RAII & Đồng bộ thứ tự) =====================
 
 OperationResult Library::AddBook(std::unique_ptr<Book> book)
 {
-    if (!book)
+    if (book == nullptr)
     {
-        return OperationResult::Fail("Book pointer is null.");
+        throw std::invalid_argument("book không được rỗng!");
     }
 
-    const std::string key = NormalizeKey(book->GetID());
-    if (key.empty())
-    {
-        return OperationResult::Fail("Book ID must not be empty.");
-    }
-
+    std::string bookId = book->GetID();
+    std::string key = NormalizeKey(bookId);
     if (this->dBookStorage.find(key) != this->dBookStorage.end())
     {
-        return OperationResult::Fail("Book ID already exists: " + key);
+        return OperationResult::Fail("[LỖI] Mã sách [" + bookId + "] đã tồn tại trong kho!");
     }
 
     Book* rawPtr = book.get();
     this->dBookStorage.emplace(key, std::move(book));
     this->bookOrder.push_back(rawPtr);
-
-    return OperationResult::Ok("Book added successfully.");
+    return OperationResult::Ok("[THÀNH CÔNG] Đã thêm sách " + bookId + "!");
 }
 
 OperationResult Library::RemoveBook(const std::string& id)
 {
-    const std::string key = NormalizeKey(id);
-    auto it = this->dBookStorage.find(key);
-    if (it == this->dBookStorage.end())
+    Book* book = this->FindBook(id);
+    if (book == nullptr)
     {
-        return OperationResult::Fail("Book not found: " + key);
+        return OperationResult::Fail("[LỖI] Không tìm thấy sách có mã [" + id + "] để xóa!");
     }
 
-    Book* targetBook = it->second.get();
+    if (book->GetStatus() == BookStatus::Reserved || book->GetStatus() == BookStatus::Borrowed)
+    {
+        return OperationResult::Fail(
+            "[TỪ CHỐI] Không thể xóa sách [" + book->GetID() +
+            "] vì sách đang có người đặt trước hoặc đang mượn!"
+        );
+    }
 
-    // Chốt chặn an toàn: từ chối xóa nếu sách còn nằm trong BẤT KỲ phiếu mượn nào (chống dangling Book*)
     for (const auto& slip : this->lList_of_BorrowingSlip)
     {
-        if (!slip)
+        const auto& books = slip->GetBorrowBooks();
+        if (std::find(books.begin(), books.end(), book) != books.end())
         {
-            continue;
-        }
-        for (const Book* bookInSlip : slip->GetBorrowBooks())
-        {
-            if (bookInSlip == targetBook)
-            {
-                return OperationResult::Fail("Cannot remove book referenced by an existing borrowing slip.");
-            }
+            return OperationResult::Fail(
+                "[TỪ CHỐI] Không thể xóa sách [" + book->GetID() +
+                "] vì sách còn nằm trong lịch sử phiếu mượn!"
+            );
         }
     }
 
-    // Đồng bộ xóa khỏi vector thứ tự trước khi hủy unique_ptr
-    this->bookOrder.erase(
-        std::remove(this->bookOrder.begin(), this->bookOrder.end(), targetBook),
-        this->bookOrder.end());
-
-    this->dBookStorage.erase(it);
-    return OperationResult::Ok("Book removed successfully.");
+    std::string bookId = book->GetID();
+    std::string key = NormalizeKey(bookId);
+    this->bookOrder.erase(std::remove(this->bookOrder.begin(), this->bookOrder.end(), book), this->bookOrder.end());
+    this->dBookStorage.erase(key);
+    return OperationResult::Ok("[THÀNH CÔNG] Đã xóa sách [" + bookId + "] khỏi kho!");
 }
 
 OperationResult Library::AddReader(std::unique_ptr<Reader> reader)
 {
-    if (!reader)
+    if (reader == nullptr)
     {
-        return OperationResult::Fail("Reader pointer is null.");
+        throw std::invalid_argument("reader không được rỗng!");
     }
 
-    const std::string key = NormalizeKey(reader->GetID());
-    if (key.empty())
-    {
-        return OperationResult::Fail("Reader ID must not be empty.");
-    }
-
+    std::string readerId = reader->GetID();
+    std::string key = NormalizeKey(readerId);
     if (this->dList_of_Reader.find(key) != this->dList_of_Reader.end())
     {
-        return OperationResult::Fail("Reader ID already exists: " + key);
+        return OperationResult::Fail("[LỖI] Mã độc giả [" + readerId + "] đã tồn tại trong hệ thống!");
     }
 
     Reader* rawPtr = reader.get();
     this->dList_of_Reader.emplace(key, std::move(reader));
     this->readerOrder.push_back(rawPtr);
-
-    return OperationResult::Ok("Reader added successfully.");
+    return OperationResult::Ok("[THÀNH CÔNG] Đã thêm độc giả " + readerId + "!");
 }
 
 OperationResult Library::RemoveReader(const std::string& id)
 {
-    const std::string key = NormalizeKey(id);
-    auto it = this->dList_of_Reader.find(key);
-    if (it == this->dList_of_Reader.end())
+    Reader* reader = this->FindReader(id);
+    if (reader == nullptr)
     {
-        return OperationResult::Fail("Reader not found: " + key);
+        return OperationResult::Fail("[LỖI] Không tìm thấy độc giả có mã [" + id + "] để xóa!");
     }
 
-    Reader* targetReader = it->second.get();
-
-    // Điều kiện 1: Hết nợ phạt
-    if (targetReader->GetTotalDebt() > 0)
+    if (reader->GetTotalDebt() > 0)
     {
-        return OperationResult::Fail("Cannot remove reader with unpaid penalty debt.");
+        return OperationResult::Fail(
+            "[TỪ CHỐI] Không thể xóa độc giả [" + reader->GetID() +
+            "] vì còn nợ phạt " + DomainUtils::FormatNumber(reader->GetTotalDebt()) + " VNĐ!"
+        );
     }
 
-    // Điều kiện 2: Hết sách đang mượn và không còn phiếu đang mở
-    if (targetReader->GetCurrBorrowAmount() > 0 ||
-        !GetIndividualActiveSlips(key).empty() ||
-        !GetIndividualWaitingForPickupSlips(key).empty())
+    if (reader->GetCurrBorrowAmount() > 0)
     {
-        return OperationResult::Fail("Cannot remove reader with active or waiting-for-pickup slips.");
+        return OperationResult::Fail(
+            "[TỪ CHỐI] Không thể xóa độc giả [" + reader->GetID() +
+            "] vì đang giữ " + std::to_string(reader->GetCurrBorrowAmount()) + " cuốn sách chưa trả!"
+        );
     }
 
-    // Bắt buộc: Xóa toàn bộ phiếu của độc giả TRƯỚC khi hủy Reader (tránh dangling Reader*)
-    this->lList_of_BorrowingSlip.erase(
-        std::remove_if(
-            this->lList_of_BorrowingSlip.begin(),
-            this->lList_of_BorrowingSlip.end(),
-            [targetReader](const std::shared_ptr<BorrowingSlip>& slip) {
-                return slip && slip->GetBorrower() == targetReader;
-            }),
-        this->lList_of_BorrowingSlip.end());
+    // Xóa phiếu của độc giả TRƯỚC khi hủy Reader, để không phiếu nào còn giữ Reader* treo.
+    int removedSlips = 0;
+    for (int i = static_cast<int>(this->lList_of_BorrowingSlip.size()) - 1; i >= 0; i--)
+    {
+        if (this->lList_of_BorrowingSlip[static_cast<size_t>(i)]->GetBorrower() == reader)
+        {
+            this->lList_of_BorrowingSlip.erase(this->lList_of_BorrowingSlip.begin() + i);
+            removedSlips++;
+        }
+    }
 
-    // Đồng bộ xóa khỏi vector thứ tự rồi mới hủy unique_ptr
-    this->readerOrder.erase(
-        std::remove(this->readerOrder.begin(), this->readerOrder.end(), targetReader),
-        this->readerOrder.end());
+    std::string readerId = reader->GetID();
+    std::string key = NormalizeKey(readerId);
+    this->readerOrder.erase(std::remove(this->readerOrder.begin(), this->readerOrder.end(), reader), this->readerOrder.end());
+    this->dList_of_Reader.erase(key);
 
-    this->dList_of_Reader.erase(it);
-    return OperationResult::Ok("Reader removed successfully.");
+    std::string msg = "[THÀNH CÔNG] Đã xóa độc giả [" + readerId + "] khỏi hệ thống!";
+    if (removedSlips > 0)
+    {
+        msg += "\n[HỆ THỐNG] Đã xóa kèm " + std::to_string(removedSlips) + " phiếu mượn cũ của độc giả.";
+    }
+    return OperationResult::Ok(msg);
 }
 
 OperationResult Library::AddLibrarian(std::unique_ptr<Librarian> librarian)
 {
-    if (!librarian)
+    if (librarian == nullptr)
     {
-        return OperationResult::Fail("Librarian pointer is null.");
+        throw std::invalid_argument("librarian không được rỗng!");
     }
 
-    const std::string key = NormalizeKey(librarian->GetID());
-    if (key.empty())
-    {
-        return OperationResult::Fail("Librarian ID must not be empty.");
-    }
-
+    std::string libId = librarian->GetID();
+    std::string key = NormalizeKey(libId);
     if (this->dList_of_Librarian.find(key) != this->dList_of_Librarian.end())
     {
-        return OperationResult::Fail("Librarian ID already exists: " + key);
+        return OperationResult::Fail("[LỖI] Mã thủ thư [" + libId + "] đã tồn tại!");
     }
 
     Librarian* rawPtr = librarian.get();
     this->dList_of_Librarian.emplace(key, std::move(librarian));
     this->librarianOrder.push_back(rawPtr);
-
-    return OperationResult::Ok("Librarian added successfully.");
+    return OperationResult::Ok("[THÀNH CÔNG] Đã thêm thủ thư " + libId + "!");
 }
-
-// ===================== Phục hồi trạng thái sách bị treo =====================
 
 int Library::AdjustBookStatusWhenInterupted()
 {
-    // Tập hợp các cuốn sách THỰC SỰ đang được giữ bởi phiếu WaitingForPickup hợp lệ
-    std::unordered_set<const Book*> legitimatelyReserved;
-    for (const auto& slip : this->lList_of_BorrowingSlip)
+    int fixedCount = 0;
+    for (Book* book : this->bookOrder)
     {
-        if (slip && slip->GetStatus() == SlipStatus::WaitingForPickup)
+        if (book->GetStatus() == BookStatus::Reserved)
         {
-            for (const Book* book : slip->GetBorrowBooks())
+            bool isReservedInWaitingSlip = false;
+            for (const auto& slip : this->lList_of_BorrowingSlip)
             {
-                if (book != nullptr)
+                if (slip->GetStatus() != SlipStatus::WaitingForPickup) continue;
+                const auto& books = slip->GetBorrowBooks();
+                if (std::find(books.begin(), books.end(), book) != books.end())
                 {
-                    legitimatelyReserved.insert(book);
+                    isReservedInWaitingSlip = true;
+                    break;
                 }
+            }
+
+            if (!isReservedInWaitingSlip)
+            {
+                book->ChangeStatus(BookStatus::Available);
+                fixedCount++;
             }
         }
     }
-
-    // Mọi sách đang ở trạng thái Reserved nhưng không thuộc phiếu WaitingForPickup nào -> bị treo -> trả về Available
-    int adjustedCount = 0;
-    for (Book* book : this->bookOrder)
-    {
-        if (book &&
-            book->GetStatus() == BookStatus::Reserved &&
-            legitimatelyReserved.find(book) == legitimatelyReserved.end())
-        {
-            book->ChangeStatus(BookStatus::Available);
-            ++adjustedCount;
-        }
-    }
-
-    return adjustedCount;
+    return fixedCount;
 }
