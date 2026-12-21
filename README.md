@@ -1,171 +1,131 @@
-# LibCore: Hệ thống Quản lý Thư viện Đại học (C++17, kiến trúc 3 tầng)
+# LibCore: Hệ thống Quản lý Thư viện Đại học
 
-Đồ án học phần OOPR230279. Nhóm 6 thành viên, mỗi người làm chủ một trụ cột: **MC1, MC2, MC3** (bắt buộc) và **YC1, YC2, YC3** (tự chọn).
+Đồ án học phần Lập trình Hướng đối tượng (OOPR230279), viết bằng **C++17**.
 
-| Mã | Yêu cầu (ngôn ngữ nghiệp vụ) |
-|---|---|
-| MC1 | Đối tượng luôn hợp lệ: tài liệu, độc giả, phiếu mượn hợp lệ ngay khi tạo; phiếu đi đúng 5 trạng thái; thao tác vi phạm bị từ chối an toàn |
-| MC2 | Vòng đời & sở hữu tường minh: rõ ai sở hữu gì; cấm xóa tài liệu còn trong lịch sử phiếu; tệp dữ liệu luôn được đóng an toàn |
-| MC3 | Hành vi nhiều biến thể: luật mượn và mức phạt đổi theo loại tài liệu, loại độc giả; thêm loại mới không phải sửa luồng chung |
-| YC1 | Hoàn tác thao tác giỏ đặt trước gần nhất, có kiểm tra lại khi khôi phục; khóa lịch sử khi đã gửi phiếu |
-| YC2 | Thủ thư trong ca xuất báo cáo tổng hợp dạng Văn bản / CSV / Markdown mà không đổi dữ liệu |
-| YC3 | Tự động thông báo 5 mốc nghiệp vụ tới các kênh đã đăng ký; gắn/gỡ kênh linh hoạt |
+Hệ thống mô phỏng việc mượn trả sách ở thư viện đại học: độc giả tìm sách và gửi phiếu đặt trước, thủ thư bàn giao, nhận trả, thu phạt, quản lý kho và xuất báo cáo. Đồ án có hai giao diện dùng chung phần xử lý và dữ liệu: **console** và **web**.
 
-## Build và chạy
+- [Chức năng](#chức-năng)
+- [Cài đặt và build](#cài-đặt-và-build)
+- [Chạy bản console](#chạy-bản-console)
+- [Chạy bản web](#chạy-bản-web)
+- [Phân công](#phân-công)
 
-Dự án dùng **CMake** để build. CMake đọc file `CMakeLists.txt` rồi tự sinh lệnh biên dịch phù hợp với từng hệ điều hành và trình biên dịch. Nhờ vậy cả nhóm, dù dùng Windows, macOS hay Linux, VS Code hay IDE khác, đều build bằng **cùng một bộ lệnh**.
+## Chức năng
 
-`CMakeLists.txt` có 5 target: 2 thư viện `domain_core`, `infrastructure` và 3 chương trình:
+### Độc giả
 
-| Chương trình | Là gì | Mã nguồn |
-|---|---|---|
-| `Manage_University_Library` | Ứng dụng console cho Độc giả và Thủ thư | `src/main.cpp` + `src/presentation/` |
-| `unit_tests` | Chạy 8 suite test, chỉ dùng 3 fake viết tay `FakeClock`, `FakeStorage`, `FakeNotifier` | `tests/test_*.cpp` |
-| `lifetime_log_demo` | Minh họa vòng đời đối tượng (MC2) | `tests/lifetime_log_demo.cpp` |
+- Tìm sách theo mã, tên, tác giả, vị trí kệ, môn học, chuyên ngành... và xem chi tiết từng cuốn.
+- Thêm, bỏ sách trong giỏ đặt trước, làm trống giỏ.
+- **Hoàn tác** các thao tác thêm hoặc bỏ sách gần nhất. Sách được khôi phục về đúng vị trí cũ trong giỏ.
+- Gửi phiếu đặt trước và xem lịch sử mượn.
 
-> Hiện các file `.cpp` còn trống nên cả 3 chương trình chạy xong là thoát ngay, `unit_tests` in ra `0 checks, 0 failed`. Đây là bình thường.
+### Thủ thư
 
-### Bước 1: Cài trình biên dịch C++17 và CMake (chỉ làm một lần)
+- Bàn giao sách, hủy phiếu, nhận trả và ghi tình trạng từng cuốn (bình thường, hỏng, mất).
+- Lập phiếu mượn ngay tại quầy.
+- Thu tiền phạt, xem phiếu quá hạn và danh sách độc giả còn nợ.
+- Quản lý độc giả: tìm, thêm, đổi số điện thoại, xóa.
+- Quản lý kho sách: thống kê, tìm, thêm, đổi vị trí, đổi trạng thái, xóa.
+- **Xuất báo cáo** dạng văn bản, CSV hoặc Markdown.
 
-**Windows** (dùng MSYS2):
-1. Cài [MSYS2](https://www.msys2.org/).
-2. Mở **MSYS2 UCRT64** và chạy:
-   ```bash
-   pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
-   ```
-3. Thêm `C:\msys64\ucrt64\bin` vào biến môi trường **Path** của Windows, rồi mở lại terminal.
+### Hệ thống tự xử lý
 
-**macOS:**
+- **Áp dụng luật mượn** theo loại độc giả và loại sách:
+
+  | Độc giả | Số sách tối đa | Thời hạn | Giảm phạt quá hạn |
+  |---|---|---|---|
+  | Sinh viên | 5 cuốn | 14 ngày | Không |
+  | Giảng viên | 15 cuốn | 45 ngày | 50% |
+
+  | Sách | Phạt quá hạn mỗi ngày | Điều kiện riêng |
+  |---|---|---|
+  | Giáo trình | 5.000đ | Không |
+  | Sách tham khảo | 20.000đ | Sách độc bản chỉ đọc tại chỗ |
+  | Luận văn | 25.000đ | Sinh viên chỉ mượn được luận văn đúng chuyên ngành |
+
+- **Tính tiền phạt** khi trả sách: phạt quá hạn, cộng 100.000đ mỗi cuốn hỏng và 200.000đ mỗi cuốn mất. Độc giả còn nợ thì chưa được mượn thêm.
+- **Thông báo** khi phiếu được gửi, bàn giao, trả, hủy và khi thu tiền phạt.
+- **Kiểm tra ca trực:** thủ thư chỉ đăng nhập được trong ca của mình.
+- **Chặn thao tác không an toàn**, ví dụ xóa sách còn nằm trong phiếu mượn hoặc xóa độc giả còn nợ.
+- **Lưu dữ liệu** vào file CSV.
+
+## Cài đặt và build
+
+Cần trình biên dịch C++17, CMake 3.16 trở lên và Ninja. Không cần thư viện ngoài.
+
+**Windows:** cài [MSYS2](https://www.msys2.org/), mở **MSYS2 UCRT64** và chạy lệnh dưới. Sau đó thêm `C:\msys64\ucrt64\bin` vào biến môi trường **Path** rồi mở lại terminal.
+
 ```bash
-xcode-select --install    # trình biên dịch clang
-brew install cmake ninja  # cần Homebrew: https://brew.sh
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
 ```
 
-**Linux (Ubuntu/Debian):**
+**macOS** (cần [Homebrew](https://brew.sh)):
+
+```bash
+xcode-select --install
+brew install cmake ninja
+```
+
+**Ubuntu / Debian:**
+
 ```bash
 sudo apt install build-essential cmake ninja-build
 ```
 
-Kiểm tra đã cài xong (mọi hệ điều hành):
-```bash
-g++ --version     # hoặc clang++ --version trên macOS
-cmake --version   # cần 3.16 trở lên
-ninja --version
-```
-
-### Bước 2: Build và chạy (lệnh giống nhau trên mọi hệ điều hành)
-
-Mở terminal tại thư mục gốc của repo:
+**Build** tại thư mục gốc của đồ án, một lần cho cả hai bản console và web:
 
 ```bash
-cmake -S . -B build -G Ninja     # chỉ cần chạy lại khi CMakeLists.txt thay đổi
-cmake --build build              # biên dịch; chạy lại mỗi khi sửa code
-ctest --test-dir build --output-on-failure   # chạy unit_tests và lifetime_log_demo
+cmake -S . -B build -G Ninja
+cmake --build build
 ```
 
-Chạy từng chương trình:
-
-| | Windows | macOS / Linux |
-|---|---|---|
-| Ứng dụng | `.\build\Manage_University_Library.exe` | `./build/Manage_University_Library` |
-| Unit test | `.\build\unit_tests.exe` | `./build/unit_tests` |
-| Demo MC2 | `.\build\lifetime_log_demo.exe` | `./build/lifetime_log_demo` |
-
-Nếu build lỗi lạ sau khi `git pull`, hãy xóa thư mục `build/` rồi chạy lại từ lệnh đầu tiên.
-
-### Bật Sanitizer (macOS / Linux / WSL, giống CI)
-
-ASan/UBSan bắt lỗi bộ nhớ và hành vi không xác định. MinGW trên Windows không hỗ trợ, nên người dùng Windows chạy trong WSL hoặc xem kết quả trên CI.
+**Chạy test** (không bắt buộc), kết quả đúng là `100% tests passed`:
 
 ```bash
-cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
-cmake --build build-asan
-ctest --test-dir build-asan --output-on-failure
+ctest --test-dir build --output-on-failure
 ```
 
-### Dùng với VS Code
+### Tài khoản dùng thử
 
-Repo có sẵn `.vscode/extensions.json`. Khi mở thư mục, VS Code sẽ gợi ý cài hai extension:
-- **C/C++** (`ms-vscode.cpptools`): gợi ý code, báo lỗi, debug.
-- **CMake Tools** (`ms-vscode.cmake-tools`): build và chạy bằng nút bấm.
+Lần chạy đầu, chương trình tự tạo dữ liệu mẫu trong thư mục đang đứng. Đăng nhập chỉ cần mã, không có mật khẩu.
 
-Sau khi cài, mở Command Palette (`Ctrl+Shift+P`, trên macOS là `Cmd+Shift+P`), chọn **CMake: Select a Kit** và chọn trình biên dịch GCC hoặc Clang vừa cài. Thanh trạng thái phía dưới sẽ có nút **Build**, nút chọn chương trình cần chạy và nút **Run ▶**.
+| Vai trò | Mã |
+|---|---|
+| Sinh viên | `ST0001` đến `ST0100` |
+| Giảng viên | `LT001` đến `LT005` |
+| Thủ thư | `LB00` (cả ngày), `LB01` (07:00–12:00), `LB02` (12:00–17:00) |
 
-Không muốn dùng extension thì cứ chạy các lệnh ở Bước 2 trong terminal của VS Code. Kết quả giống hệt.
+> Không chạy bản console và bản web cùng lúc, vì hai bản dùng chung file dữ liệu và sẽ ghi đè lên nhau.
 
-### CI trên GitHub
+## Chạy bản console
 
-Mỗi lần push lên `main` hoặc mở Pull Request, GitHub Actions (`.github/workflows/ci.yml`) build trên Ubuntu với `-Wall -Wextra` + ASan/UBSan rồi chạy `unit_tests` và `lifetime_log_demo`. Xem kết quả ở tab **Actions** của repo hoặc ngay trong Pull Request.
+| Windows | macOS / Linux |
+|---|---|
+| `.\build\Manage_University_Library.exe` | `./build/Manage_University_Library` |
 
-## Cấu trúc thư mục
+1. Chọn `1` để đăng nhập độc giả hoặc `2` để đăng nhập thủ thư, rồi nhập mã.
+2. Bảng phím tắt hiện ra sau khi đăng nhập. Gõ phím tương ứng để dùng từng chức năng.
+3. Gõ `E` để đăng xuất, gõ `E` lần nữa ở màn hình chính để lưu dữ liệu và thoát.
 
-```
-src/
-  domain/                   Tầng Domain Core (thư viện domain_core) - KHÔNG I/O, KHÔNG đồng hồ hệ thống
-    common/                 OperationResult, StatusEnums, IIdentifiable, IToCSV, DomainUtils
-    ports/                  IClock, IStorage (interface để đảo chiều phụ thuộc)
-    time/                   DateOnly, TimeOnly, Shift (Value Object)
-    books/                  Book, Textbook, Thesis, ReferenceBook
-    people/                 Person, Reader, Student, Lecturer, Librarian
-    borrowing/              BorrowingSlip (máy trạng thái) + BorrowingSlipCart.cpp (giỏ & Undo YC1)
-    report/                 IReportFormatter, 3 formatter, ReportExporter (YC2)
-    events/                 LibraryEvent, INotificationListener (YC3)
-    Library.h               Aggregate Root (mỗi nhóm hàm cài đặt ở 1 file .cpp riêng bên dưới)
-    Library.cpp             Lõi sở hữu, xóa an toàn, phục hồi (TV2)
-    LibraryGuards.cpp       Chốt chặn quản trị kho & thu phạt (TV1)
-    LibrarySearch.cpp       Tra cứu đa hình (TV3)
-    LibraryStats.cpp        Thống kê & xác thực thủ thư (TV5)
-    LibraryEvents.cpp       Thông báo sự kiện & xử lý phiếu tại quầy (TV6)
-  infrastructure/           SystemClock, CsvStorage, ConsolePlatform, ConsoleNotifier
-  presentation/             ConsoleHelper, ReaderProgram, LibrarianProgram
-  main.cpp                  Composition Root + AutoSaveGuard
-tests/
-  TestFramework.h           Macro CHECK / CHECK_THROWS dùng chung
-  TestSuites.h              Khai báo 8 suite bắt buộc
-  test_main.cpp             Chạy 8 suite
-  fakes/                    FakeClock, FakeStorage, FakeNotifier (viết tay)
-  test_mc*/test_yc*/...     Mỗi người một hoặc vài file test riêng
-  lifetime_log_demo.cpp     Minh họa vòng đời MC2
-translation_csharp/         Bản dịch 4 lớp sang C# + bảng so sánh ngữ nghĩa
-docs/                       Sơ đồ, CRC, Ownership Map, hồ sơ D1-D9
-```
+## Chạy bản web
 
-**Quy tắc phụ thuộc:** `presentation -> infrastructure -> domain`. Domain không bao giờ `#include` file của hai tầng kia; Domain chỉ khai báo interface (`IClock`, `IStorage`, `INotificationListener`, `IReportFormatter`). `#include` luôn ghi đường dẫn tính từ `src/`, ví dụ `#include "domain/books/Book.h"`.
+| Windows | macOS / Linux |
+|---|---|
+| `.\build\Library_Web.exe` | `./build/Library_Web` |
+
+1. Giữ terminal mở và vào <http://localhost:8080> bằng trình duyệt.
+2. Chọn **Độc giả** hoặc **Thủ thư**, rồi nhập mã. Có thể mở hai tab để dùng hai vai cùng lúc.
+3. Nhấn **Ctrl + C** trong terminal để lưu dữ liệu và tắt.
+
+Nếu cổng 8080 đang bận, thêm số cổng khác vào sau lệnh, ví dụ `.\build\Library_Web.exe 9000`, rồi mở <http://localhost:9000>.
 
 ## Phân công
 
-| TV | Trụ cột | Domain Core | Infrastructure / Presentation / C# / Build | Test |
-|---|---|---|---|---|
-| 1 | **MC1** | `borrowing/BorrowingSlip.cpp` (máy trạng thái), `common/OperationResult.h`, `StatusEnums`, `LibraryGuards.cpp` | Điều phối kiến trúc, gom D2 | `test_mc1_slip_invariants.cpp` |
-| 2 | **MC2** | `Library.h` (maintainer), `Library.cpp`, `ports/IStorage.h`, `common/DomainUtils` | `CsvStorage`, `CMakeLists.txt`, CI, khung test | `fakes/FakeStorage.h`, `test_mc2_*.cpp`, `lifetime_log_demo.cpp` |
-| 3 | **MC3** | `common/IIdentifiable.h`, `IToCSV.h`, `books/*`, `LibrarySearch.cpp` | `Book.cs`, `Textbook.cs` | `test_mc1_book_invariants.cpp`, `test_mc3_polymorphism.cpp` |
-| 4 | **YC1** | `people/Person`, `Reader`, `Student`, `Lecturer`, `borrowing/BorrowingSlipCart.cpp` (Undo) | `ReaderProgram` (phím `[U]`) | `test_mc1_reader_invariants.cpp`, `test_yc1_cart_undo.cpp` |
-| 5 | **YC2** | `report/*`, `time/*`, `ports/IClock.h`, `people/Librarian`, `LibraryStats.cpp` | `SystemClock`, `IClock.cs`, `Shift.cs` | `fakes/FakeClock.h`, `test_value_objects.cpp`, `test_yc2_report.cpp` |
-| 6 | **YC3** | `events/*`, `LibraryEvents.cpp` | `ConsoleNotifier`, `ConsolePlatform`, `ConsoleHelper`, `LibrarianProgram`, `main.cpp` | `fakes/FakeNotifier.h`, `test_yc3_notification.cpp` |
-
-Mỗi file đều có dòng `// Phụ trách: TVx` ở đầu và `TODO(TVx)` ghi việc cần làm. Hai header dùng chung (`Library.h`, `BorrowingSlip.h`) chia sẵn mục `[TVx]`, còn phần cài đặt nằm ở file `.cpp` riêng của từng người nên không ai phải sửa chung một file.
-
-## Thứ tự làm (theo phụ thuộc)
-
-Ai cũng code được phần của mình ngay. Thứ tự dưới đây là **thứ tự merge**: phần sau cần phần trước có trên `main` mới chạy test được.
-
-1. **Đợt 1 (nền móng):** TV5 `DateTime`, `FakeClock` · TV1 `StatusEnums` · TV2 `DomainUtils`, `FakeStorage` · TV6 `LibraryEvent`, `FakeNotifier`
-2. **Đợt 2 (thực thể):** TV3 cây `Book` · TV4 cây `Person → Reader → Student/Lecturer` · TV5 `Shift`, `Librarian`
-3. **Đợt 3 (nghiệp vụ):** TV1 `BorrowingSlip.cpp` → TV4 `BorrowingSlipCart.cpp` · TV2 `Library.cpp` · TV1 `LibraryGuards.cpp` · TV3 `LibrarySearch.cpp` · TV5 `LibraryStats.cpp` · TV6 `LibraryEvents.cpp`
-4. **Đợt 4 (báo cáo, hạ tầng, giao diện):** TV5 `ReportExporter`, `SystemClock` · TV2 `CsvStorage`, `lifetime_log_demo` · TV6 `ConsoleNotifier`, UI Thủ thư, `main.cpp` · TV4 `ReaderProgram`
-5. **Đợt 5:** bản dịch C#, hồ sơ `docs/`, kịch bản demo
-
-Trong lúc chờ đợt trước, hãy viết test và tài liệu cho phần của mình.
-
-## Quy trình làm việc với Git
-
-1. Không ai push thẳng lên `main`. Mọi thay đổi đi qua Pull Request, cần 1 người review và CI xanh.
-2. Tạo nhánh từ `main` mới nhất:
-   ```bash
-   git switch main && git pull
-   git switch -c feat/mc3-book-hierarchy
-   ```
-3. Tên nhánh theo trụ cột: `feat/mc1-slip`, `feat/yc1-undo`, `fix/mc2-remove-reader`, `docs/yc2-report`... Mỗi người chỉ làm trên nhánh của mình, commit bằng đúng tài khoản sinh viên, không push hộ code của nhau.
-4. Commit nhỏ, mô tả rõ: `feat(books): validate năm xuất bản`, `test(readers): nộp nợ âm`, `fix(slip): chặn chuyển trạng thái sai`.
-5. Cập nhật nhánh từ `main` mỗi ngày (`git pull --rebase origin main`) để tránh xung đột dồn lại.
-6. **Header (`.h`) là hợp đồng chung.** Muốn đổi chữ ký hàm public thì báo cả nhóm trước khi sửa.
+| Thành viên | Chức năng đã làm |
+|---|---|
+| [@Thinhgia0710](https://github.com/Thinhgia0710) | Vòng đời phiếu mượn (gửi, bàn giao, trả, hủy), tính tiền phạt, thu phạt, các chốt chặn khi quản lý kho |
+| [@huynhtrongkhoi61-lgtm](https://github.com/huynhtrongkhoi61-lgtm) | Quản lý dữ liệu trung tâm, thêm và xóa an toàn, lưu và nạp file CSV, cấu hình build |
+| [@tankynonolive-collab](https://github.com/tankynonolive-collab) | Các loại sách và luật mượn riêng, tìm kiếm sách, bản dịch C# của `Book` và `Textbook` |
+| [@LocNMP](https://github.com/LocNMP) | Các loại độc giả, giỏ sách và hoàn tác, giao diện console của độc giả, giao diện web |
+| [@vminh123123-web](https://github.com/vminh123123-web) | Báo cáo ba định dạng, ca trực, thống kê, phiếu quá hạn, bản dịch C# của `IClock` và `Shift` |
+| [@duy011007](https://github.com/duy011007) | Thông báo sự kiện, giao diện console của thủ thư, màn hình đăng nhập |
