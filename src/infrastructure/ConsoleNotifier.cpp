@@ -2,4 +2,19 @@
 
 #include "infrastructure/ConsoleNotifier.h"
 
-// TODO(TV6): in một dòng thông báo gồm loại sự kiện (ToString), ngày nghiệp vụ, mã người nhận, mã tham chiếu, số tiền.
+#include "domain/common/DomainUtils.h"
+
+#include <iostream>
+
+void ConsoleNotifier::OnEvent(const LibraryEvent& event)
+{
+    std::cout << "[THÔNG BÁO] " << ToString(event.GetType())
+              << " | Ngày: " << event.GetDate().ToString()
+              << " | Gửi tới: " << event.GetRecipientId()
+              << " | Tham chiếu: " << event.GetReferenceId();
+    if (event.GetAmount() > 0)
+    {
+        std::cout << " | Số tiền: " << DomainUtils::FormatNumber(event.GetAmount()) << " VNĐ";
+    }
+    std::cout << std::endl;
+}
